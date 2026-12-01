@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useUnsavedForm } from '../../hooks/useUnsavedForm';
 import type { Dispatch, SetStateAction } from 'react';
-import { CheckCircle2, Pencil, PlusCircle, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
+import { CheckCircle2, Pencil, PlusCircle, Trash2, Undo2 } from 'lucide-react';
 import { EditConflictError, addClientNote, deleteClientNote, getClientNotes, reviewClientNote, updateClientNote } from '../../api';
 import RecordFilterBar from './RecordFilterBar';
 import { useEmployeeLabel } from '../../hooks/useEmployeeLabel';
@@ -49,7 +49,6 @@ export default function ClientNotes({ clientId, user, notes, setNotes, onApprova
   const [filters, setFilters] = useState(EMPTY_NOTE_FILTERS);
   // The new-note form and the filter row stay closed until their buttons open them
   const [showForm, setShowForm] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [newNoteText, setNewNoteText] = useState('');
   const [newNoteCategory, setNewNoteCategory] = useState(() => defaultNoteCategory(user.role));
   const [adding, setAdding] = useState(false);
@@ -172,8 +171,6 @@ export default function ClientNotes({ clientId, user, notes, setNotes, onApprova
     const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
     return filters.sort === 'oldest' ? diff : -diff;
   });
-  // Filters set but hidden are counted on the button so they aren't forgotten
-  const activeFilterCount = [filters.search.trim(), filters.category, filters.from, filters.to].filter(Boolean).length;
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,17 +270,6 @@ export default function ClientNotes({ clientId, user, notes, setNotes, onApprova
         >
           <PlusCircle size={14} /> New Note
         </button>
-        <button
-          type="button"
-          onClick={() => setShowFilters(show => !show)}
-          aria-expanded={showFilters}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-        >
-          <SlidersHorizontal size={13} /> Filters
-          {activeFilterCount > 0 && (
-            <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{activeFilterCount}</span>
-          )}
-        </button>
         <span className="ml-auto text-xs text-slate-500">
           {shownNotes.length === notes.length ? `${notes.length} notes` : `Showing ${shownNotes.length} of ${notes.length}`}
         </span>
@@ -304,7 +290,7 @@ export default function ClientNotes({ clientId, user, notes, setNotes, onApprova
           </div>
         </form>
       )}
-      {showFilters && <RecordFilterBar
+      {<RecordFilterBar
         search={filters.search}
         onSearch={v => setFilters(f => ({ ...f, search: v }))}
         searchPlaceholder="Note text or author..."
@@ -321,8 +307,6 @@ export default function ClientNotes({ clientId, user, notes, setNotes, onApprova
           { value: 'newest', label: 'Newest First' },
           { value: 'oldest', label: 'Oldest First' },
         ]}
-        shown={shownNotes.length}
-        total={notes.length}
         onClear={() => setFilters(f => ({ ...EMPTY_NOTE_FILTERS, sort: f.sort }))}
       />}
       {pendingNotice && (

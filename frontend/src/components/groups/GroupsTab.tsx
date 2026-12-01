@@ -1,7 +1,9 @@
 import { Fragment, useRef, useState } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { EditConflictError, createGroup, deleteGroup, getGroupClients, getGroups, updateGroup } from '../../api';
 import ScheduleSelect from '../ScheduleSelect';
+import FilterChips from '../FilterChips';
+import type { ChipFilter } from '../FilterChips';
 import { BY_APPOINTMENT } from '../../utils/schedule';
 import { DEFAULT_GROUP_FILTERS } from '../../utils/filters';
 import { balanceColor, formatBalanceLabeled, toDisplayBalance } from '../../utils/balance';
@@ -142,15 +144,6 @@ export default function GroupsTab({ groups, clients, employees, role, onSuccess,
   };
   const changedGroupFilterCount = (Object.keys(DEFAULT_GROUP_FILTERS) as FilterKey[])
     .filter(k => groupFilters[k] !== DEFAULT_GROUP_FILTERS[k]).length;
-  const groupFilterActive = changedGroupFilterCount > 0;
-  // Same behavior as the Client Roster Filters button: hidden until toggled, remembered in this browser.
-  const [showGroupFilters, setShowGroupFilters] = useState(() => {
-    try { return localStorage.getItem('showGroupFilters') === 'true'; } catch { return false; }
-  });
-  const toggleGroupFilters = () => setShowGroupFilters(show => {
-    try { localStorage.setItem('showGroupFilters', String(!show)); } catch { /* storage unavailable */ }
-    return !show;
-  });
   const distinctGroupValues = (key: FilterKey) => {
     if (key === 'status') return ['Active', 'Inactive'];
     return Array.from(new Set(sectionGroups.map(g => {
@@ -415,40 +408,24 @@ export default function GroupsTab({ groups, clients, employees, role, onSuccess,
               >{s.label}</button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={toggleGroupFilters}
-            aria-expanded={showGroupFilters}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showGroupFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-          >
-            <SlidersHorizontal size={13} /> Filters
-            {changedGroupFilterCount > 0 && (
-              <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{changedGroupFilterCount}</span>
-            )}
-          </button>
         </div>
 
-        {showGroupFilters && (
-        <div className="flex flex-wrap items-end gap-3 mb-4 text-xs">
-          {([
-            ['location', 'Location', 'All locations'],
-            ['counselor', leadLabel, `All ${leadLabel.toLowerCase()}s`],
-            ['programtype', 'Program Type', 'All program types'],
-            ['status', 'Status', 'All statuses'],
-          ] as const).map(([key, label, allLabel]) => (
-            <div key={key} className="flex flex-col gap-1 w-full md:w-auto">
-              <label className="text-slate-400">{label}</label>
-              <select value={groupFilters[key]} onChange={(e) => setGroupFilters({ ...groupFilters, [key]: e.target.value })} className="bg-slate-900 border border-slate-700 rounded p-1.5 text-white text-sm w-full md:w-auto md:min-w-[12rem]">
-                <option value="">{allLabel}</option>
-                {distinctGroupValues(key).map(v => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </div>
-          ))}
-          {groupFilterActive && (
-            <button type="button" onClick={() => setGroupFilters(DEFAULT_GROUP_FILTERS)} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded text-xs font-semibold">Clear filters</button>
-          )}
+        <div className="mb-4">
+          <FilterChips
+            filters={([
+              ['status', 'Status'],
+              ['location', 'Location'],
+              ['counselor', leadLabel],
+              ['programtype', 'Program'],
+            ] as const).map(([key, label]): ChipFilter => ({
+              key, label, kind: 'single', value: groupFilters[key],
+              options: distinctGroupValues(key).map(v => ({ value: v, label: v })),
+              onChange: (value) => setGroupFilters(f => ({ ...f, [key]: value })),
+            }))}
+            canReset={changedGroupFilterCount > 0}
+            onReset={() => setGroupFilters(DEFAULT_GROUP_FILTERS)}
+          />
         </div>
-        )}
 
         {showNewGroupForm && (
           <form onSubmit={handleCreateGroup} className="bg-slate-950 border border-slate-800 rounded-lg p-4 mb-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">

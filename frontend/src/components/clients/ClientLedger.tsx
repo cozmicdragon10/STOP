@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useUnsavedForm } from '../../hooks/useUnsavedForm';
-import { AlertCircle, Ban, HandCoins, Pencil, Printer, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { AlertCircle, Ban, HandCoins, Pencil, Printer, Undo2, X } from 'lucide-react';
 import { printReceipt } from '../../utils/receipt';
 import { adjustCashPayment, fetchPolyFeeOverride, forgiveClientDebt, getClientAttendance, getClientFinancials, recordCardPaymentAction, setClientCardPayments, updateForgiveness } from '../../api';
 import type { CardBlock, CardPaymentAction, CheckBlock, PaymentChangeResult, PolyFeeOverride } from '../../api';
@@ -119,9 +119,7 @@ export default function ClientLedger({ client, role, userEmail, financials, high
       reprint: { currentBalance: Number(client.accountbalance) || 0, asOf: localYmd(fin.date) },
     }, onError);
   };
-  const [filters, setFilters] = useState(EMPTY_LEDGER_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
-  // Months (YYYY-MM) the user has collapsed
+  const [filters, setFilters] = useState(EMPTY_LEDGER_FILTERS);  // Months (YYYY-MM) the user has collapsed
   const [collapsedMonths, setCollapsedMonths] = useState<Set<string>>(() => new Set());
   // Payment being corrected: a cash adjustment, or a refund or dispute step on a card payment
   const [paymentAction, setPaymentAction] = useState<{ id: number; kind: PaymentActionKind; amount: string; reason: string } | null>(null);
@@ -172,8 +170,6 @@ export default function ClientLedger({ client, role, userEmail, financials, high
     const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
     return filters.sort === 'oldest' ? diff : -diff;
   });
-  // Filters set but hidden are counted on the button so they aren't forgotten
-  const activeFilterCount = [filters.search.trim(), filters.type, filters.feeType, filters.method, filters.from, filters.to].filter(Boolean).length;
 
   const handlePaymentAction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,17 +327,6 @@ export default function ClientLedger({ client, role, userEmail, financials, high
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setShowFilters(show => !show)}
-          aria-expanded={showFilters}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-        >
-          <SlidersHorizontal size={13} /> Filters
-          {activeFilterCount > 0 && (
-            <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{activeFilterCount}</span>
-          )}
-        </button>
         {isAdmin && owed > 0 && forgive === null && (
           <button
             type="button"
@@ -404,7 +389,7 @@ export default function ClientLedger({ client, role, userEmail, financials, high
           </form>
         );
       })()}
-      {showFilters && <RecordFilterBar
+      {<RecordFilterBar
         search={filters.search}
         onSearch={v => setFilters(f => ({ ...f, search: v }))}
         searchPlaceholder="Comments, fee type, amount..."
@@ -425,8 +410,6 @@ export default function ClientLedger({ client, role, userEmail, financials, high
           { value: 'amount-high', label: 'Amount: High to Low' },
           { value: 'amount-low', label: 'Amount: Low to High' },
         ]}
-        shown={shown.length}
-        total={financials.length}
         onClear={() => setFilters(f => ({ ...EMPTY_LEDGER_FILTERS, sort: f.sort }))}
       />}
       {shown.length === 0 && financials.length > 0 && (

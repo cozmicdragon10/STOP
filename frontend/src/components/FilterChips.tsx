@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, X } from 'lucide-react';
+import QuickRanges from './reports/QuickRanges';
+import { todayLocal } from '../hooks/useGroupCheckIn';
+import { RANGE_LABEL, activeRange, type RangeKey } from '../utils/dateRanges';
 
 // One filter in a FilterChips row. "multi" picks any number of values (none picked means All); "single" picks one
 // choice, with '' meaning All.
@@ -29,6 +32,8 @@ export type ChipFilter =
     kind: 'dates';
     from: string;
     to: string;
+    // One-click ranges offered above the date boxes ("This Month", ...); the chip names the one in use
+    quickRanges?: RangeKey[];
     onChange: (from: string, to: string) => void;
   };
 
@@ -49,6 +54,8 @@ const shortDate = (ymd: string) => {
 };
 const summaryOf = (f: ChipFilter) => {
   if (f.kind === 'dates') {
+    const quick = f.quickRanges && activeRange(f.quickRanges, f.from, f.to, todayLocal());
+    if (quick) return RANGE_LABEL[quick];
     if (f.from && f.to) return f.from === f.to ? shortDate(f.from) : `${shortDate(f.from)} – ${shortDate(f.to)}`;
     if (f.from) return `From ${shortDate(f.from)}`;
     if (f.to) return `Through ${shortDate(f.to)}`;
@@ -73,6 +80,7 @@ function FilterMenu({ filter, onDone }: { filter: ChipFilter; onDone: () => void
     const inputClass = 'block mt-1 w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200';
     return (
       <div className="p-2 space-y-2">
+        {filter.quickRanges && <QuickRanges from={filter.from} to={filter.to} onPick={(f, t) => { filter.onChange(f, t); onDone(); }} ranges={filter.quickRanges} compact />}
         <label className="block text-xs text-slate-400">From
           <input type="date" value={filter.from} max={filter.to || undefined} onChange={(e) => filter.onChange(e.target.value, filter.to)} className={inputClass} />
         </label>

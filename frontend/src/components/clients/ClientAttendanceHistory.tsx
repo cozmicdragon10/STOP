@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useUnsavedForm } from '../../hooks/useUnsavedForm';
-import { CalendarDays, CalendarX, List, Printer, SlidersHorizontal, Trash2, UserX } from 'lucide-react';
+import { CalendarDays, CalendarX, List, Printer, Trash2, UserX } from 'lucide-react';
 import ClientAttendanceCalendar from './ClientAttendanceCalendar';
 import BipAbsencePanel from './BipAbsencePanel';
 import { printAttendanceReceipt } from '../../utils/receipt';
@@ -73,7 +73,6 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
     }, onError);
   };
   const [filters, setFilters] = useState(EMPTY_ATTENDANCE_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
   // List (by month, with fees and balances) or a month calendar
   const [view, setView] = useState<'list' | 'calendar'>('list');
   // Months (YYYY-MM) the user has collapsed
@@ -177,7 +176,7 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
     const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
     return filters.sort === 'oldest' ? diff : -diff;
   });
-  // Filters set but hidden are counted on the button so they aren't forgotten
+  // Any filter set: the calendar says it is showing a filtered list
   const activeFilterCount = [filters.search.trim(), filters.group, filters.type, filters.payment, filters.from, filters.to].filter(Boolean).length;
   const shownSessions = shown.filter(a => !a.cancellation && !a.missed).length;
   const shownCancelled = shown.filter(a => a.cancellation).length;
@@ -187,17 +186,6 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
     <div className="space-y-3">
       {isBip && <BipAbsencePanel clientId={clientId} canExcuse={canExcuse} refreshKey={attendance} onSuccess={onSuccess} onError={onError} />}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setShowFilters(show => !show)}
-          aria-expanded={showFilters}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-        >
-          <SlidersHorizontal size={13} /> Filters
-          {activeFilterCount > 0 && (
-            <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{activeFilterCount}</span>
-          )}
-        </button>
         <div className="flex rounded-lg border border-slate-700 overflow-hidden text-xs font-semibold" role="group" aria-label="Attendance view">
           {([['list', 'List', List], ['calendar', 'Calendar', CalendarDays]] as const).map(([key, label, Icon]) => (
             <button
@@ -238,7 +226,7 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
           </button>
         </div>
       )}
-      {showFilters && (
+      {(
         <RecordFilterBar
           search={filters.search}
           onSearch={v => setFilters(f => ({ ...f, search: v }))}
@@ -258,8 +246,6 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
             { value: 'newest', label: 'Newest First' },
             { value: 'oldest', label: 'Oldest First' },
           ]}
-          shown={shown.length}
-          total={rows.length}
           onClear={() => setFilters(f => ({ ...EMPTY_ATTENDANCE_FILTERS, sort: f.sort }))}
         />
       )}
