@@ -125,10 +125,12 @@ export interface ClientFilters {
   feeoverride: '' | 'active' | 'none';
   pretrial: '' | 'yes' | 'no';
   docnumber: '' | 'has' | 'missing';
-  // Active clients with no regular or individual group (needsGroup in utils/home.ts); the Home page's count opens it
+  // Active clients with no regular or individual group and no assessor (needsGroup in utils/home.ts); a Home count opens it
   needsgroup: boolean;
+  // Active clients with no group who are waiting for an assessment (waitingForAssessment); a Home count opens it
+  waitingassessment: boolean;
 }
-export const DEFAULT_CLIENT_FILTERS: ClientFilters = { agent: [], programtype: [], phase: [], currentgroup: [], status: ['Active'], feeoverride: '', pretrial: '', docnumber: '', needsgroup: false };
+export const DEFAULT_CLIENT_FILTERS: ClientFilters = { agent: [], programtype: [], phase: [], currentgroup: [], status: ['Active'], feeoverride: '', pretrial: '', docnumber: '', needsgroup: false, waitingassessment: false };
 // Dropdown choices for client Information fields; must match the server's lists
 export const CLIENT_FIELD_OPTIONS: Record<string, string[]> = {
   race: ['American Indian or Alaska Native', 'Asian', 'Black or African American', 'Hispanic or Latino', 'Native Hawaiian or Other Pacific Islander', 'White', 'Two or More Races', 'Other'],

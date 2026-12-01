@@ -21,7 +21,7 @@ import { balanceColor, formatBalanceLabeled, toDisplayBalance } from '../../util
 import { privacyRosterView } from '../../utils/privacy';
 import { rosterPolygraphNotice, takesPolygraphs } from '../../utils/polygraph';
 import { toLocalDay } from '../../utils/dates';
-import { needsGroup } from '../../utils/home';
+import { groupFilterValue, groupLabel, needsGroup, UNASSIGNED_GROUP, waitingForAssessment, WAITING_GROUP } from '../../utils/home';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- client and group rows are untyped throughout App */
 // A client's last polygraph date on the roster: red when they're overdue for their next one (or attending without a first one),
@@ -81,7 +81,6 @@ const getEmptyNewClient = () => ({
 type NewClient = ReturnType<typeof getEmptyNewClient>;
 type FilterKey = 'agent' | 'programtype' | 'phase' | 'currentgroup' | 'status';
 // Shown, and offered in the Current Group filter, for clients with no group
-const UNASSIGNED_GROUP = 'Unassigned';
 
 // SO phases in phase order, then BIP weeks by number, then anything else
 const phaseRank = (p: string) => SO_PHASES.includes(p) ? SO_PHASES.indexOf(p) : isWholeNumber(p) ? 100 + Number(p) : Infinity;
@@ -92,7 +91,8 @@ const timeOrNull = (v: unknown) => {
 };
 // The client fields the roster sorts on
 type RosterRow = Partial<Record<'firstname' | 'lastname' | 'docnumber' | 'supervisingagent' | 'programtype' | 'phase' | 'groupname'
-  | 'lastattended' | 'lastpoly' | 'programstatus' | 'accountbalance', string | number | null>> & { pretrial?: boolean | null };
+  | 'lastattended' | 'lastpoly' | 'programstatus' | 'accountbalance' | 'assessor', string | number | null>>
+  & { pretrial?: boolean | null; groupid?: unknown; individualgroupid?: unknown };
 // Pretrial applies only to Federal SO and Fed Drug Test clients; null for everyone else
 const pretrialValue = (c: RosterRow) => (PRETRIAL_PROGRAM_TYPES.includes(String(c.programtype ?? '')) ? !!c.pretrial : null);
 const byName = (a: RosterRow, b: RosterRow) => `${a.lastname}, ${a.firstname}`.localeCompare(`${b.lastname}, ${b.firstname}`);
@@ -110,7 +110,8 @@ const SORT_VALUES = {
     const rank = phaseRank(p);
     return p ? `${String(isFinite(rank) ? rank : 999999).padStart(6, '0')} ${p.toLowerCase()}` : null;
   },
-  group: (c: RosterRow) => textOrNull(c.groupname),
+  // Waiting clients sort by their "Waiting for assessment (assessor)" label; unassigned ones are empty
+  group: (c: RosterRow) => { const label = groupLabel(c as Parameters<typeof groupLabel>[0]); return label === UNASSIGNED_GROUP ? null : label; },
   lastattended: (c: RosterRow) => timeOrNull(c.lastattended),
   lastpoly: (c: RosterRow) => (!takesPolygraphs(String(c.programtype ?? '')) ? null : timeOrNull(c.lastpoly)),
   status: (c: RosterRow) => textOrNull(c.programstatus),
@@ -140,7 +141,7 @@ const ROSTER_CELLS: Record<SortKey, (c: any) => ReactNode> = {
       : <span className="text-slate-400">No</span>}</td>;
   },
   phase: c => <td className="p-3 text-xs"><span className="bg-slate-800 px-2 py-0.5 rounded text-slate-300">{formatPhase(c.programtype, c.phase) || 'N/A'}</span></td>,
-  group: c => <td className="p-3 text-slate-300 text-xs">{c.groupname || UNASSIGNED_GROUP}</td>,
+  group: c => <td className="p-3 text-slate-300 text-xs">{groupLabel(c)}</td>,
   lastattended: c => (
     <td
       className={`p-3 text-xs ${isAttendanceOverdue(c) ? 'text-red-400 font-semibold' : 'text-slate-400'}`}
@@ -234,14 +235,14 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
     }
     const field = key === 'agent' ? 'supervisingagent' : key === 'currentgroup' ? 'groupname' : 'programtype';
     const values = Array.from(new Set(statusClients.map(c => String(c[field] ?? '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-    return key === 'currentgroup' ? [UNASSIGNED_GROUP, ...values] : values;
+    return key === 'currentgroup' ? [UNASSIGNED_GROUP, WAITING_GROUP, ...values] : values;
   };
   const filteredClients = statusClients
     .filter(c => {
       if (isMine && mineOnly && !isMine(c)) return false;
       if (clientSearchTerm && ![
         c.firstname, c.lastname, `${c.firstname} ${c.lastname}`, `${c.lastname}, ${c.firstname}`,
-        idText(c), c.supervisingagent, c.groupname, c.programtype, c.phase, c.programstatus
+        idText(c), c.supervisingagent, groupLabel(c), c.programtype, c.phase, c.programstatus
       ].some(v => String(v ?? '').toLowerCase().includes(clientSearchTerm))) return false;
 
       // Each list filter keeps clients matching any value picked in it; an empty list allows everything
@@ -249,7 +250,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
       if (!allowed(clientFilters.agent, c.supervisingagent)) return false;
       if (!allowed(clientFilters.programtype, c.programtype)) return false;
       if (!allowed(clientFilters.phase, c.phase)) return false;
-      if (!allowed(clientFilters.currentgroup, String(c.groupname ?? '').trim() || UNASSIGNED_GROUP)) return false;
+      if (!allowed(clientFilters.currentgroup, groupFilterValue(c))) return false;
       if (!allowed(clientFilters.status, c.programstatus)) return false;
       if (clientFilters.feeoverride === 'active' && (c.activefeeoverride === null || c.activefeeoverride === undefined)) return false;
       if (clientFilters.feeoverride === 'none' && c.activefeeoverride !== null && c.activefeeoverride !== undefined) return false;
@@ -258,6 +259,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
       if (clientFilters.pretrial === 'no' && pretrialValue(c) !== false) return false;
       if (clientFilters.docnumber && (textOrNull(c.docnumber) === null) !== (clientFilters.docnumber === 'missing')) return false;
       if (clientFilters.needsgroup && !needsGroup(c)) return false;
+      if (clientFilters.waitingassessment && !waitingForAssessment(c)) return false;
 
       return true;
     });
@@ -447,14 +449,16 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
             <option value="has">Has ID #</option>
           </select>
 
-          {/* Active clients in a program with groups who have neither a regular nor an individual group */}
+          {/* Active clients in a program with groups who have neither a regular nor an individual group: those someone
+              needs to place, or those waiting for an assessment first */}
           <select
-            value={clientFilters.needsgroup ? 'yes' : ''}
-            onChange={(e) => setClientFilters({ ...clientFilters, needsgroup: e.target.value === 'yes' })}
+            value={clientFilters.needsgroup ? 'needs' : clientFilters.waitingassessment ? 'waiting' : ''}
+            onChange={(e) => setClientFilters({ ...clientFilters, needsgroup: e.target.value === 'needs', waitingassessment: e.target.value === 'waiting' })}
             className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs"
           >
             <option value="">Group: All</option>
-            <option value="yes">Needs a group</option>
+            <option value="needs">Needs a group</option>
+            <option value="waiting">Waiting for assessment</option>
           </select>
 
           {clientFilterActive && (
@@ -677,7 +681,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
                     <span className={`whitespace-nowrap px-2 py-0.5 rounded-full font-medium ${c.programstatus === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>{c.programstatus === 'Discharged Supervision' ? 'Discharged' : c.programstatus}</span>
                   </span>
                   <span className="block text-xs text-slate-400 truncate">
-                    {[idText(c), c.supervisingagent, c.groupname || UNASSIGNED_GROUP].filter(Boolean).join(' · ')}
+                    {[idText(c), c.supervisingagent, groupLabel(c)].filter(Boolean).join(' · ')}
                   </span>
                   <span className="block text-xs text-slate-400">
                     Last attended: <span className={isAttendanceOverdue(c) ? 'text-red-400 font-semibold' : ''}>{c.lastattended ? new Date(c.lastattended).toLocaleDateString() : 'Never'}</span>

@@ -5,10 +5,24 @@ import { formatDisplayTime } from './dates';
 import { parseSchedule } from './schedule';
 import { slotStart } from './polygraph';
 
-// An active client in a program that has group types (GROUP_TYPES_BY_PROGRAM) with neither a regular nor an individual
-// group. Used by the Home count and the Client Roster's "Needs a group" filter, so the two always agree.
-export const needsGroup = (c: { programstatus?: string | null; programtype?: string | null; groupid?: unknown; individualgroupid?: unknown }) =>
+type GroupCheck = { programstatus?: string | null; programtype?: string | null; groupid?: unknown; individualgroupid?: unknown; assessor?: string | null };
+// An active client in a program that has group types (GROUP_TYPES_BY_PROGRAM) with neither a regular nor an individual group
+const withoutGroup = (c: GroupCheck) =>
   c.programstatus === 'Active' && !!GROUP_TYPES_BY_PROGRAM[c.programtype || ''] && !c.groupid && !c.individualgroupid;
+const hasAssessor = (c: GroupCheck) => String(c.assessor ?? '').trim() !== '';
+// Without a group and waiting to be assessed (an assessor is set): they get a group after the assessment
+export const waitingForAssessment = (c: GroupCheck) => withoutGroup(c) && hasAssessor(c);
+// Without a group and not waiting for an assessment, so someone needs to place them.
+// Both rules back a Home count and a Client Roster filter, so each pair always agrees.
+export const needsGroup = (c: GroupCheck) => withoutGroup(c) && !hasAssessor(c);
+// What the Client Roster shows as a client's group
+export const UNASSIGNED_GROUP = 'Unassigned';
+export const WAITING_GROUP = 'Waiting for assessment';
+export const groupLabel = (c: GroupCheck & { groupname?: string | null }) =>
+  String(c.groupname ?? '').trim() || (waitingForAssessment(c) ? `${WAITING_GROUP} (${String(c.assessor).trim()})` : UNASSIGNED_GROUP);
+// The Client Roster's Current Group filter value: waiting clients share one choice whoever their assessor is
+export const groupFilterValue = (c: GroupCheck & { groupname?: string | null }) =>
+  String(c.groupname ?? '').trim() || (waitingForAssessment(c) ? WAITING_GROUP : UNASSIGNED_GROUP);
 
 export interface HomeGroup {
   groupid: number | string;

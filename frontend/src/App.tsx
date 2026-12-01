@@ -48,7 +48,7 @@ import BipAbsenceAlerts from './components/home/BipAbsenceAlerts';
 import DevHealth from './components/home/DevHealth';
 import HomeCount from './components/home/HomeCount';
 import PolygrapherHome from './components/home/PolygrapherHome';
-import { needsGroup } from './utils/home';
+import { needsGroup, waitingForAssessment } from './utils/home';
 import type { ClientFilters } from './utils/clients';
 import CalendarsTab from './components/home/CalendarsTab';
 import { groupByCounselor, isMyClient, myGroupIds } from './utils/counselor';
@@ -298,13 +298,15 @@ export default function App() {
   // Polys groups take no attendance, so the Attendance tab's group search leaves them out
   const attendanceGroups = activeGroups.filter(g => !isPolyGroup(g.programtype));
   // Home page counts. The client list holds everyone not discharged; "without a group" is needsGroup (utils/home.ts),
-  // the same rule as the Client Roster's "Needs a group" filter the count opens.
+  // the same rule as the Client Roster's "Needs a group" filter the count opens. Clients without a group who have an
+  // assessor are counted apart as waiting for assessment (waitingForAssessment), with their own roster filter.
   const homeCounts = (() => {
     const active = clients.filter(c => c.programstatus === 'Active');
     return {
       active: active.length,
       inactive: clients.length - active.length,
       needGroup: active.filter(needsGroup).length,
+      waitingAssessment: active.filter(waitingForAssessment).length,
     };
   })();
   // Filters the Client Roster shows when opened from a Home count; seq makes the same link apply again
@@ -1146,7 +1148,7 @@ export default function App() {
               />
             )}
 
-            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${isPolygrapher ? 'hidden' : isBusinessAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${isPolygrapher ? 'hidden' : isBusinessAdmin ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-3'}`}>
               {/* Counselors, Office Admins and Polygraphers don't see the client counts here; Business Administrators do.
                   Each count opens the list behind it. */}
               {showClientCounts && (
@@ -1171,6 +1173,15 @@ export default function App() {
                   warn={homeCounts.needGroup > 0}
                   detail={homeCounts.needGroup > 0 ? 'Click to list them on the Client Roster' : 'Everyone who needs a group has one'}
                   onClick={() => openRosterWith({ needsgroup: true })}
+                  title="List these clients on the Client Roster"
+                />
+              )}
+              {showClientCounts && (
+                <HomeCount
+                  label="Waiting for Assessment"
+                  value={homeCounts.waitingAssessment}
+                  detail="Active, no group yet, and an assessor is set"
+                  onClick={() => openRosterWith({ waitingassessment: true })}
                   title="List these clients on the Client Roster"
                 />
               )}

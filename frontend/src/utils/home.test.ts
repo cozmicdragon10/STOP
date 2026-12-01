@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { meetingsOn, needsGroup, polySlotsOn, polygrapherSlots, relativeDayName, shiftDay } from './home';
+import { groupFilterValue, groupLabel, meetingsOn, needsGroup, polySlotsOn, polygrapherSlots, relativeDayName, shiftDay, waitingForAssessment } from './home';
+
+describe('waitingForAssessment', () => {
+  it('splits active clients without a group by whether an assessor is set', () => {
+    const waiting = { programstatus: 'Active', programtype: 'BIP', assessor: 'Ana Ruiz' };
+    expect(waitingForAssessment(waiting)).toBe(true);
+    expect(needsGroup(waiting)).toBe(false);
+    expect(waitingForAssessment({ ...waiting, assessor: '  ' })).toBe(false);
+    expect(needsGroup({ ...waiting, assessor: '  ' })).toBe(true);
+  });
+
+  it('leaves out clients who already have a group, and inactive ones', () => {
+    expect(waitingForAssessment({ programstatus: 'Active', programtype: 'BIP', assessor: 'Ana Ruiz', groupid: 3 })).toBe(false);
+    expect(waitingForAssessment({ programstatus: 'Inactive', programtype: 'BIP', assessor: 'Ana Ruiz' })).toBe(false);
+  });
+
+  it('labels the group column and filter', () => {
+    const waiting = { programstatus: 'Active', programtype: 'BIP', assessor: 'Ana Ruiz' };
+    expect(groupLabel(waiting)).toBe('Waiting for assessment (Ana Ruiz)');
+    expect(groupFilterValue(waiting)).toBe('Waiting for assessment');
+    expect(groupLabel({ programstatus: 'Inactive', programtype: 'BIP', assessor: 'Ana Ruiz' })).toBe('Unassigned');
+    expect(groupLabel({ ...waiting, groupid: 3, groupname: 'Late Men' })).toBe('Late Men');
+  });
+});
 
 describe('needsGroup', () => {
   it('flags active clients in a program with groups who have no group of either kind', () => {
