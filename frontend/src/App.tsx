@@ -999,15 +999,15 @@ export default function App() {
   // Poly Schedule also filters by slot status; the counts are for the slots the other filters leave
   const POLY_SLOT_STATUSES = ['Open', 'Assigned', 'Closed'];
   const slotStatus = (s: { status?: string | null }) => s.status || 'Open';
-  // Poly Schedule opens on today: earlier days are hidden unless asked for or a From date is set. Poly Results keeps them.
+  // Poly Schedule's list opens on today: earlier days are hidden unless asked for or a From date is set. Its calendar
+  // and Poly Results keep them. These counts follow the list.
   const polyToday = todayLocal();
   const isPastSlot = (s: { date?: string | null }) => String(s.date || '').split('T')[0] < polyToday;
   const hidePastSlots = !polyShowPast && !polyDateFrom;
   const timeSlots = hidePastSlots ? examinerSlots.filter(s => !isPastSlot(s)) : examinerSlots;
   const polyStatusCounts = Object.fromEntries(POLY_SLOT_STATUSES.map(st => [st, timeSlots.filter(s => slotStatus(s) === st).length]));
   const statusFiltered = (list: typeof examinerSlots) => polyStatusFilter ? list.filter(s => slotStatus(s) === polyStatusFilter) : list;
-  const scheduleSlots = statusFiltered(timeSlots);
-  const pastScheduleCount = statusFiltered(examinerSlots).filter(isPastSlot).length;
+  const scheduleSlots = statusFiltered(examinerSlots);
   const scheduleFiltersActive = polyFiltersActive || !!polyStatusFilter;
   const clearPolyFilters = () => {
     setPolyExaminerFilter('');
@@ -2135,18 +2135,10 @@ export default function App() {
               />
             )}
 
-            {polySubTab === 'schedule' && !polyDateFrom && pastScheduleCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-slate-400">
-                <span>{polyShowPast ? `Showing ${pastScheduleCount} slot${pastScheduleCount === 1 ? '' : 's'} from earlier days.` : `Starting from today. ${pastScheduleCount} slot${pastScheduleCount === 1 ? '' : 's'} from earlier days hidden.`}</span>
-                <button type="button" onClick={() => setPolyShowPast(v => !v)} className="text-blue-400 hover:text-blue-300 font-medium">
-                  {polyShowPast ? 'Hide earlier days' : 'Show earlier days'}
-                </button>
-              </div>
-            )}
-
             {polySubTab === 'schedule' && (
               <PolySchedule
                 slots={scheduleSlots}
+                earlierDays={polyDateFrom ? null : { showing: polyShowPast, onToggle: () => setPolyShowPast(v => !v) }}
                 filtersActive={scheduleFiltersActive}
                 role={role}
                 assignableClients={clients.filter(c => c.programstatus === 'Active' && takesPolygraphs(c.programtype) && !assignedSlotFor(c.clientid))}

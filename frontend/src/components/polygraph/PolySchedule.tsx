@@ -43,6 +43,9 @@ export interface SlotChoices {
 interface Props {
   // Slots that pass the Polygraph tab's filters, in the chosen order
   slots: ScheduleSlot[];
+  // The list starts from today, with a switch to show earlier days; null when a From date already picks the range.
+  // The calendar always shows every day, since it already shows one month at a time.
+  earlierDays: { showing: boolean; onToggle: () => void } | null;
   filtersActive: boolean;
   role: string;
   // Clients who can be booked: one scheduled polygraph per client, so those already booked are left out
@@ -73,7 +76,7 @@ const VIEW_KEY = 'stop.polySchedule.view';
 // Poly Schedule: every slot as a card, listed by day or picked from a month calendar. Business Administrators assign
 // clients to open slots and delete open or closed ones; any assigned reservation can be cancelled. Business
 // Administrators and Polygraphers can reschedule open and assigned slots.
-export default function PolySchedule({ slots: allSlots, filtersActive, role, assignableClients, highlightedSlotId, examinerName, choices, onAssign, onCancelReservation, onReschedule, onDelete }: Props) {
+export default function PolySchedule({ slots: allSlots, earlierDays, filtersActive, role, assignableClients, highlightedSlotId, examinerName, choices, onAssign, onCancelReservation, onReschedule, onDelete }: Props) {
   const [view, setViewState] = useState<View>(() => {
     try { return localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list'; } catch { return 'list'; }
   });
@@ -132,12 +135,22 @@ export default function PolySchedule({ slots: allSlots, filtersActive, role, ass
   }
 
   // Slots arrive in date order, so each day's are already next to each other
-  const days: { day: string; label: string; slots: ScheduleSlot[] }[] = [];
-  for (const slot of slots) {
-    const day = localYmd(slot.date);
-    if (days[days.length - 1]?.day === day) days[days.length - 1].slots.push(slot);
-    else days.push({ day, label: new Date(slot.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), slots: [slot] });
-  }
+  const groupByDay = (list: ScheduleSlot[]) => {
+    const grouped: { day: string; label: string; slots: ScheduleSlot[] }[] = [];
+    for (const slot of list) {
+      const day = localYmd(slot.date);
+      if (grouped[grouped.length - 1]?.day === day) grouped[grouped.length - 1].slots.push(slot);
+      else grouped.push({ day, label: new Date(slot.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), slots: [slot] });
+    }
+    return grouped;
+  };
+  const today = getLocalDateString();
+  const isPast = (slot: ScheduleSlot) => localYmd(slot.date) < today;
+  // The list leaves out earlier days unless asked; the calendar keeps them
+  const hidePastInList = !!earlierDays && !earlierDays.showing;
+  const pastCount = earlierDays ? allSlots.filter(isPast).length : 0;
+  const listDays = groupByDay(hidePastInList ? slots.filter(s => !isPast(s)) : slots);
+  const days = groupByDay(slots);
   const byDay = new Map(days.map(d => [d.day, d]));
 
   const renderSlot = (slot: ScheduleSlot) => (
@@ -255,9 +268,8 @@ export default function PolySchedule({ slots: allSlots, filtersActive, role, ass
     </section>
   );
 
-  // Calendar: the picked month, else the month of the first slot shown, else this month
-  const today = getLocalDateString();
-  const shownMonth = month ?? days[0]?.day.slice(0, 7) ?? today.slice(0, 7);
+  // Calendar: the picked month, else the month of the first slot the list starts with, else this month
+  const shownMonth = month ?? listDays[0]?.day.slice(0, 7) ?? today.slice(0, 7);
   const [year, monthNumber] = shownMonth.split('-').map(Number);
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
   const monthDays = Array.from({ length: daysInMonth }, (_, i) => `${shownMonth}-${String(i + 1).padStart(2, '0')}`);
@@ -308,13 +320,23 @@ export default function PolySchedule({ slots: allSlots, filtersActive, role, ass
         </div>
       )}
       {view === 'list' ? (
-        slots.length === 0 ? (
-          <p className="text-xs text-slate-500 italic">{noMatchReason ? `No slots ${noMatchReason}.` : 'No available slots scheduled.'}</p>
-        ) : (
-          <div className="space-y-6">
-            {days.map(daySection)}
-          </div>
-        )
+        <>
+          {earlierDays && pastCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <span>{earlierDays.showing ? `Showing ${pastCount} slot${pastCount === 1 ? '' : 's'} from earlier days.` : `Starting from today. ${pastCount} slot${pastCount === 1 ? '' : 's'} from earlier days hidden.`}</span>
+              <button type="button" onClick={earlierDays.onToggle} className="text-blue-400 hover:text-blue-300 font-medium">
+                {earlierDays.showing ? 'Hide earlier days' : 'Show earlier days'}
+              </button>
+            </div>
+          )}
+          {listDays.length === 0 ? (
+            <p className="text-xs text-slate-500 italic">{noMatchReason ? `No slots ${noMatchReason}.` : 'No available slots scheduled.'}</p>
+          ) : (
+            <div className="space-y-6">
+              {listDays.map(daySection)}
+            </div>
+          )}
+        </>
       ) : (
         <div className="space-y-4">
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 sm:p-4">
