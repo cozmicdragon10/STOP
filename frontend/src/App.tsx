@@ -4,7 +4,7 @@ import {
   Users, ClipboardCheck, ShieldCheck, Shield, LogOut, AlertCircle, X, FileText,
   DollarSign, Calendar, Activity, PhoneCall, ShieldAlert, 
   Layers, BarChart3, Settings, Trash2, RotateCcw, Home, History,
-  Paperclip, UserCheck, ClipboardList, SlidersHorizontal, Lock, Palette, Code2, CalendarDays, ChevronDown, ChevronRight, Search
+  Paperclip, UserCheck, ClipboardList, Lock, Palette, Code2, CalendarDays, ChevronDown, ChevronRight, Search, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { CLOSED_RANGES, closedGroupCounselors, closedRangeDates, filterClosedGroups } from './utils/closedGroups';
 import type { ClosedRange } from './utils/closedGroups';
@@ -68,6 +68,7 @@ import DischargeHistoryPanel from './components/clients/DischargeHistoryPanel';
 import ClientNotes from './components/clients/ClientNotes';
 import ClientAttendanceHistory from './components/clients/ClientAttendanceHistory';
 import ClientPolygraphs from './components/clients/ClientPolygraphs';
+import FilterChips from './components/FilterChips';
 import ClientLedger from './components/clients/ClientLedger';
 import TempFeeOverridePanel from './components/clients/TempFeeOverridePanel';
 import MaxDebtOverridePanel from './components/clients/MaxDebtOverridePanel';
@@ -267,14 +268,6 @@ export default function App() {
 
   // Polygraph State
   const [polySubTab, setPolySubTab] = useState<'admin' | 'schedule' | 'results'>('schedule');
-  // Filter row is hidden until toggled; the choice is remembered in this browser. Filters still apply while hidden.
-  const [showPolyFilters, setShowPolyFilters] = useState(() => {
-    try { return localStorage.getItem('showPolyFilters') === 'true'; } catch { return false; }
-  });
-  const togglePolyFilters = () => setShowPolyFilters(show => {
-    try { localStorage.setItem('showPolyFilters', String(!show)); } catch { /* storage unavailable */ }
-    return !show;
-  });
   // Poly Schedule and Poly Results filters; '' means no filter. Dates are YYYY-MM-DD, inclusive.
   const [polyExaminerFilter, setPolyExaminerFilter] = useState('');
   const [polyLocationFilter, setPolyLocationFilter] = useState('');
@@ -976,8 +969,6 @@ export default function App() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const polyLocationChoices = Array.from(new Set(polySlots.map(s => s.location).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b));
   const polyFiltersActive = !!(polyExaminerFilter || polyLocationFilter || polyDateFrom || polyDateTo);
-  // Shown on the Filters button so hidden filters aren't forgotten; Status only applies to Poly Schedule
-  const polyFilterCount = [polyExaminerFilter, polyLocationFilter, polyDateFrom, polyDateTo, polySubTab === 'schedule' ? polyStatusFilter : ''].filter(Boolean).length;
   const examinerSlots = polySlots.filter(s => {
     const day = String(s.date || '').split('T')[0];
     if (polyExaminerFilter && s.polygrapher !== polyExaminerFilter) return false;
@@ -2053,19 +2044,6 @@ export default function App() {
             <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3 border-b border-slate-800 pb-4">
               <h2 className="text-lg font-bold text-white">Polygraph Management Module</h2>
               <div className="flex flex-wrap items-center gap-2 md:gap-3">
-              {polySubTab !== 'admin' && (
-                <button
-                  type="button"
-                  onClick={togglePolyFilters}
-                  aria-expanded={showPolyFilters}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showPolyFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-                >
-                  <SlidersHorizontal size={13} /> Filters
-                  {polyFilterCount > 0 && (
-                    <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{polyFilterCount}</span>
-                  )}
-                </button>
-              )}
               <div className="max-md:order-first w-full md:w-auto flex bg-slate-950 p-1 rounded-lg border border-slate-800 md:shrink-0">
                 {!isCounselor && <button onClick={() => setPolySubTab('admin')} className={`flex-1 md:flex-none px-3 py-1.5 rounded text-xs font-semibold ${polySubTab === 'admin' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Poly Admin</button>}
                 <button onClick={() => setPolySubTab('schedule')} className={`flex-1 md:flex-none px-3 py-1.5 rounded text-xs font-semibold ${polySubTab === 'schedule' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Poly Schedule</button>
@@ -2074,50 +2052,44 @@ export default function App() {
               </div>
             </div>
 
-            {polySubTab !== 'admin' && showPolyFilters && (
-              <div className="grid grid-cols-2 md:flex md:flex-wrap items-end gap-3">
-                <label className="text-xs text-slate-400">Polygrapher
-                  <select value={polyExaminerFilter} onChange={(e) => setPolyExaminerFilter(e.target.value)} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200">
-                    <option value="">All Polygraphers</option>
-                    {polyExaminerChoices.map(p => <option key={p.email} value={p.email}>{p.name}</option>)}
-                  </select>
-                </label>
-                <label className="text-xs text-slate-400">Location
-                  <select value={polyLocationFilter} onChange={(e) => setPolyLocationFilter(e.target.value)} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200">
-                    <option value="">All Locations</option>
-                    {polyLocationChoices.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </label>
-                <label className="text-xs text-slate-400">From
-                  <input type="date" value={polyDateFrom} max={polyDateTo || undefined} onChange={(e) => setPolyDateFrom(e.target.value)} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200" />
-                </label>
-                <label className="text-xs text-slate-400">To
-                  <input type="date" value={polyDateTo} min={polyDateFrom || undefined} onChange={(e) => setPolyDateTo(e.target.value)} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200" />
-                </label>
-                {polySubTab === 'schedule' && (
-                  <label className="text-xs text-slate-400">Status
-                    <select value={polyStatusFilter} onChange={(e) => setPolyStatusFilter(e.target.value)} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200">
-                      <option value="">All Statuses ({timeSlots.length})</option>
-                      {POLY_SLOT_STATUSES.map(st => <option key={st} value={st}>{st} ({polyStatusCounts[st]})</option>)}
-                    </select>
-                  </label>
-                )}
-                <label className="text-xs text-slate-400">Sort
-                  <select value={polyDateSort} onChange={(e) => setPolyDateSort(e.target.value as 'asc' | 'desc')} className="block mt-1 w-full md:w-auto h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200">
-                    <option value="asc">Date: Soonest First</option>
-                    <option value="desc">Date: Latest First</option>
-                  </select>
-                </label>
-                {(polySubTab === 'schedule' ? scheduleFiltersActive : polyFiltersActive) && (
-                  <button
-                    type="button"
-                    onClick={clearPolyFilters}
-                    className="flex items-center gap-1 text-xs text-slate-400 hover:text-white px-2 py-2"
-                  >
-                    <X size={12} /> Clear Filters
-                  </button>
-                )}
-              </div>
+            {polySubTab !== 'admin' && (
+              <FilterChips
+                filters={[
+                  // Status only applies to Poly Schedule; its counts are for the slots the other filters leave
+                  ...(polySubTab === 'schedule' ? [{
+                    key: 'status', label: 'Status', kind: 'single' as const,
+                    options: POLY_SLOT_STATUSES.map(st => ({ value: st, label: `${st} (${polyStatusCounts[st]})` })),
+                    value: polyStatusFilter, onChange: setPolyStatusFilter,
+                  }] : []),
+                  {
+                    key: 'examiner', label: 'Polygrapher', kind: 'single',
+                    options: polyExaminerChoices.map(p => ({ value: p.email, label: p.name })),
+                    value: polyExaminerFilter, onChange: setPolyExaminerFilter,
+                  },
+                  {
+                    key: 'location', label: 'Location', kind: 'single',
+                    options: polyLocationChoices.map(l => ({ value: l, label: l })),
+                    value: polyLocationFilter, onChange: setPolyLocationFilter,
+                  },
+                  {
+                    key: 'dates', label: 'Dates', kind: 'dates', from: polyDateFrom, to: polyDateTo,
+                    onChange: (from, to) => { setPolyDateFrom(from); setPolyDateTo(to); },
+                  },
+                ]}
+                canReset={polySubTab === 'schedule' ? scheduleFiltersActive : polyFiltersActive}
+                onReset={clearPolyFilters}
+              >
+                {/* Sort isn't a filter: one click flips it */}
+                <button
+                  type="button"
+                  onClick={() => setPolyDateSort(polyDateSort === 'asc' ? 'desc' : 'asc')}
+                  title="Change the date order"
+                  className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-300 px-3 py-1 text-xs"
+                >
+                  {polyDateSort === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                  {polyDateSort === 'asc' ? 'Soonest first' : 'Latest first'}
+                </button>
+              </FilterChips>
             )}
 
             {polySubTab === 'admin' && (

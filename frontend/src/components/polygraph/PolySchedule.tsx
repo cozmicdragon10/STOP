@@ -107,7 +107,7 @@ export default function PolySchedule({ slots: allSlots, earlierDays, filtersActi
     slot.status === 'Assigned' ? slot.assignedClientName : null,
     slot.status === 'Assigned' ? slot.type : null,
   ]));
-  // Says why nothing is shown: the search, the Filters panel, or both
+  // Says why nothing is shown: the search, the filter chips, or both
   const noMatchReason = searching ? `match "${search.trim()}"${filtersActive ? ' and these filters' : ''}` : filtersActive ? 'match these filters' : '';
 
   const canReschedule = role === 'Business Administrator' || role === 'Polygrapher';

@@ -21,6 +21,15 @@ export type ChipFilter =
     options: { value: string; label: string }[];
     value: string;
     onChange: (value: string) => void;
+  }
+  | {
+    // A date range; from and to are YYYY-MM-DD, '' for open-ended
+    key: string;
+    label: string;
+    kind: 'dates';
+    from: string;
+    to: string;
+    onChange: (from: string, to: string) => void;
   };
 
 interface Props {
@@ -32,15 +41,26 @@ interface Props {
   children?: React.ReactNode;
 }
 
-const isActive = (f: ChipFilter) => (f.kind === 'multi' ? f.selected.length > 0 : f.value !== '');
+const isActive = (f: ChipFilter) => (f.kind === 'multi' ? f.selected.length > 0 : f.kind === 'dates' ? !!(f.from || f.to) : f.value !== '');
+// "2026-11-03" -> "11/3/2026"
+const shortDate = (ymd: string) => {
+  const [y, m, d] = ymd.split('-');
+  return `${Number(m)}/${Number(d)}/${y}`;
+};
 const summaryOf = (f: ChipFilter) => {
+  if (f.kind === 'dates') {
+    if (f.from && f.to) return f.from === f.to ? shortDate(f.from) : `${shortDate(f.from)} – ${shortDate(f.to)}`;
+    if (f.from) return `From ${shortDate(f.from)}`;
+    if (f.to) return `Through ${shortDate(f.to)}`;
+    return 'Any';
+  }
   if (f.kind === 'single') return f.options.find(o => o.value === f.value)?.label ?? 'All';
   const label = f.optionLabel ?? (v => v);
   if (f.selected.length === 0) return 'All';
   if (f.selected.length <= 2) return f.selected.map(label).join(', ');
   return `${label(f.selected[0])} +${f.selected.length - 1}`;
 };
-const clear = (f: ChipFilter) => (f.kind === 'multi' ? f.onChange([]) : f.onChange(''));
+const clear = (f: ChipFilter) => (f.kind === 'multi' ? f.onChange([]) : f.kind === 'dates' ? f.onChange('', '') : f.onChange(''));
 
 // Menu panel under a chip or the + Filter button. On phones it sits across the screen instead.
 const MENU_CLASS = 'absolute left-0 z-30 mt-1 w-64 max-md:fixed max-md:z-50 max-md:top-16 max-md:inset-x-4 max-md:w-auto max-md:mt-0 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl p-1';
@@ -49,6 +69,20 @@ const ROW_CLASS = 'flex items-center gap-2 px-2 py-1.5 max-md:py-2.5 max-md:text
 // The choices for one filter
 function FilterMenu({ filter, onDone }: { filter: ChipFilter; onDone: () => void }) {
   const [search, setSearch] = useState('');
+  if (filter.kind === 'dates') {
+    const inputClass = 'block mt-1 w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-slate-200';
+    return (
+      <div className="p-2 space-y-2">
+        <label className="block text-xs text-slate-400">From
+          <input type="date" value={filter.from} max={filter.to || undefined} onChange={(e) => filter.onChange(e.target.value, filter.to)} className={inputClass} />
+        </label>
+        <label className="block text-xs text-slate-400">Through
+          <input type="date" value={filter.to} min={filter.from || undefined} onChange={(e) => filter.onChange(filter.from, e.target.value)} className={inputClass} />
+        </label>
+        <button type="button" onClick={onDone} className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg py-1.5 text-xs font-semibold">Done</button>
+      </div>
+    );
+  }
   if (filter.kind === 'single') {
     return (
       <div role="listbox" aria-label={filter.label}>
