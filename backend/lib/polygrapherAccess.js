@@ -22,6 +22,7 @@ const ALLOWED = [
     ['POST', /^\/api\/polygraphs\/slots$/],
     ['POST', /^\/api\/polygraphs\/slots\/\d+\/(open|reschedule)$/],
     ['POST', /^\/api\/polygraphs\/results$/],
+    ['POST', /^\/api\/polygraphs\/results\/\d+\/report$/],
     // The Forms library (read only)
     ['GET', /^\/api\/documents(\/\d+)?$/],
 ];

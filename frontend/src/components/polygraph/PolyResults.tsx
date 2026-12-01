@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { CheckCircle2, RotateCcw, Search } from 'lucide-react';
-import { deletePolygraphSlot, submitPolygraphResult } from '../../api';
-import { POLY_INCENTIVE_OVERRIDE_RESULTS, cancelReservationHint, cancelReservationLabel } from '../../utils/polygraph';
+import { CheckCircle2, FileText, RotateCcw, Search, X } from 'lucide-react';
+import { deletePolygraphSlot, submitPolygraphResult, uploadPolygraphReport } from '../../api';
+import {
+  POLY_INCENTIVE_OVERRIDE_RESULTS, cancelReservationHint, cancelReservationLabel,
+} from '../../utils/polygraph';
+import { POLY_REPORT_ACCEPT, polyReportFileProblem } from '../../utils/polyReports';
 import { formatDisplayTime, getLocalDateString } from '../../utils/dates';
 import { matchesAllWords } from '../../utils/search';
 import { useTableSort } from '../../hooks/useTableSort';
@@ -52,7 +55,16 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
   const [resIncentiveContinued, setResIncentiveContinued] = useState(false);
   const [resIncentiveOverride, setResIncentiveOverride] = useState(false);
   const [resNotes, setResNotes] = useState('');
+  // The examiner's report (optional); uploaded after the result is saved
+  const [resReport, setResReport] = useState<File | null>(null);
+  const [reportProblem, setReportProblem] = useState('');
   const [saving, setSaving] = useState(false);
+  const closeForm = () => { setSelectedId(null); setResReport(null); setReportProblem(''); };
+  const chooseReport = (file: File | null) => {
+    const problem = file ? polyReportFileProblem(file) : '';
+    setReportProblem(problem);
+    setResReport(file && !problem ? file : null);
+  };
   const [search, setSearch] = useState('');
   const sort = useTableSort<'client' | 'type' | 'location' | 'scheduled' | 'examiner'>();
 
@@ -70,7 +82,7 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
     setSaving(true);
     try {
       // Throws unless the result was saved, so the slot is kept and nothing is lost
-      await submitPolygraphResult({
+      const { resultId } = await submitPolygraphResult({
         client: clientId,
         date: getLocalDateString(),
         type: selected.type || 'Maintenance',
@@ -84,11 +96,26 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
       });
       await deletePolygraphSlot(selected.slotid);
 
-      setSelectedId(null);
+      // The result is saved and the slot closed; a report that fails to upload can be attached from the client's
+      // Polygraphs tab, so it doesn't undo the result
+      let reportError = '';
+      if (resReport) {
+        try {
+          await uploadPolygraphReport(resultId, resReport, userEmail);
+        } catch (err) {
+          reportError = err instanceof Error && err.message ? err.message : 'Upload failed.';
+        }
+      }
+
+      closeForm();
       setResNotes('');
       setResIncentiveContinued(false);
       setResIncentiveOverride(false);
-      onSuccess('Polygraph result recorded and slot removed permanently!');
+      if (reportError) {
+        onError(`The polygraph result was saved, but the report did not attach: ${reportError} Attach it from the client's Polygraphs tab.`);
+      } else {
+        onSuccess(resReport ? 'Polygraph result and report saved, and the slot was removed.' : 'Polygraph result recorded and slot removed permanently!');
+      }
       onRecorded();
     } catch (err) {
       onError(err instanceof Error && err.message ? err.message : 'Error completing polygraph slot.');
@@ -144,7 +171,7 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
               )).map(slot => (
                 <tr
                   key={slot.slotid}
-                  onClick={() => { setSelectedId(slot.slotid); setResIncentiveContinued(false); setResIncentiveOverride(false); }}
+                  onClick={() => { setSelectedId(slot.slotid); setResIncentiveContinued(false); setResIncentiveOverride(false); setResReport(null); setReportProblem(''); }}
                   className={`transition cursor-pointer ${selectedId === slot.slotid ? 'bg-blue-500/10' : 'hover:bg-slate-800/50'}`}>
                   <td className="p-3 font-medium text-white">{slot.assignedClientName}</td>
                   <td data-label="Type" className="p-3"><span className="bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded text-xs">{slot.type || 'Polygraph'}</span></td>
@@ -161,7 +188,7 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
       )}
 
       {selected && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="poly-results-title" onClick={() => !saving && setSelectedId(null)}>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="poly-results-title" onClick={() => !saving && closeForm()}>
           <ScrollLock />
         <form onSubmit={handleSubmit} onClick={e => e.stopPropagation()} className="bg-slate-900 border border-blue-500/40 p-4 md:p-6 rounded-xl space-y-4 w-full max-w-2xl max-h-full overflow-y-auto">
           <div className="border-b border-slate-800 pb-3 flex flex-wrap justify-between items-center gap-x-3">
@@ -209,18 +236,40 @@ export default function PolyResults({ slots, role, userEmail, examinerName, onCa
             <textarea value={resNotes} onChange={(e) => setResNotes(e.target.value)} placeholder="Type examiner notes and exam observations..." rows={4} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white text-sm" required />
           </div>
 
+          <div>
+            <label className="block text-xs text-slate-400 uppercase mb-1">Polygraph Report <span className="normal-case text-slate-500">(optional, PDF or picture)</span></label>
+            {resReport ? (
+              <div className="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm">
+                <FileText size={16} className="text-blue-400 shrink-0" />
+                <span className="text-white truncate flex-1">{resReport.name}</span>
+                <button type="button" onClick={() => chooseReport(null)} disabled={saving} aria-label="Remove the report" className="text-slate-400 hover:text-white disabled:opacity-50">
+                  <X size={16} />
+                </button>
+              </div>
+            ) : (
+              <input
+                type="file"
+                accept={POLY_REPORT_ACCEPT}
+                onChange={(e) => chooseReport(e.target.files?.[0] ?? null)}
+                className="w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-2 file:text-sm file:text-slate-200 hover:file:bg-slate-700"
+              />
+            )}
+            {reportProblem && <p className="text-xs text-red-400 mt-1">{reportProblem}</p>}
+            <p className="text-xs text-slate-500 mt-1">Saved to the client's attachments and shown with this result on their Polygraphs tab.</p>
+          </div>
+
           <div className="flex gap-3 pt-2">
             <button type="submit" disabled={saving} className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-lg text-sm">
               Save Polygraph Result & Close Slot
             </button>
             <button
               type="button"
-              onClick={() => { setSelectedId(null); onCancelReservation(selected.slotid); }}
+              onClick={() => { closeForm(); onCancelReservation(selected.slotid); }}
               title={cancelReservationHint(selected)}
               className="bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-600/40 px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition">
               <RotateCcw size={15} /> {cancelReservationLabel(selected)}
             </button>
-            <button type="button" onClick={() => setSelectedId(null)} className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-lg text-sm">
+            <button type="button" onClick={closeForm} className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-lg text-sm">
               Close
             </button>
           </div>

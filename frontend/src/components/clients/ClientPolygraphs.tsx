@@ -1,7 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import { Eye, FileText, Upload } from 'lucide-react';
 import { useUnsavedForm } from '../../hooks/useUnsavedForm';
-import { setClientNoPolyRequired } from '../../api';
-import { polyResultTone, polySchedulingNeeds, slotStart, slotSummary } from '../../utils/polygraph';
+import { fetchClientAttachment, setClientNoPolyRequired, uploadPolygraphReport } from '../../api';
+import {
+  polyResultTone, polySchedulingNeeds, slotStart, slotSummary,
+} from '../../utils/polygraph';
+import { POLY_REPORT_ACCEPT, polyReportFileProblem } from '../../utils/polyReports';
 import type { PolyResultTone } from '../../utils/polygraph';
 import { formatLogMonthDay, formatLogYear, localYmd, timeBetween } from '../../utils/dates';
 
@@ -27,6 +31,10 @@ interface Props {
   error: string;
   // No Poly Required was saved (App updates the client and reloads the case notes)
   onNoPolyRequiredSaved: (saved: boolean) => void;
+  // Counselors view reports only; everyone else can attach or replace one
+  canAttachReport: boolean;
+  // A report was attached: App reloads the polygraph list
+  onReportAttached: (message: string) => void;
   onError: (message: string) => void;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -99,13 +107,55 @@ function SchedulePolygraphForm({ openSlots, examinerName, onSchedule, scheduling
 // The Polygraphs tab of a client's account: No Poly Required, scheduling or the booked slot, and the result history
 export default function ClientPolygraphs({
   client, role, userEmail, polygraphs, slots, bookedSlot, examinerName, canViewSlot, onViewSlot, onSchedule, scheduling, error,
-  onNoPolyRequiredSaved, onError,
+  onNoPolyRequiredSaved, canAttachReport, onReportAttached, onError,
 }: Props) {
   // No Poly Required stays locked until a Business Administrator overrides it; each change is saved right away
   const [noPolyOverride, setNoPolyOverride] = useState(false);
   const [noPolySaving, setNoPolySaving] = useState(false);
   // Open slots are those not yet started when the tab was opened
   const [now] = useState(() => Date.now());
+  // Polygraph reports: one hidden file picker, aimed at the result whose Attach/Replace was clicked
+  const reportInput = useRef<HTMLInputElement>(null);
+  const [reportFor, setReportFor] = useState<number | null>(null);
+  const [uploadingFor, setUploadingFor] = useState<number | null>(null);
+  const [openingFor, setOpeningFor] = useState<number | null>(null);
+
+  const chooseReportFor = (resultId: number) => {
+    setReportFor(resultId);
+    reportInput.current?.click();
+  };
+  const handleReportChosen = async (file: File | null) => {
+    const resultId = reportFor;
+    if (reportInput.current) reportInput.current.value = '';
+    if (!file || resultId === null) return;
+    const problem = polyReportFileProblem(file);
+    if (problem) return onError(problem);
+    setUploadingFor(resultId);
+    try {
+      await uploadPolygraphReport(resultId, file, userEmail);
+      onReportAttached(`Attached ${file.name} as the polygraph report.`);
+    } catch (err) {
+      onError(err instanceof Error && err.message ? err.message : 'The polygraph report did not upload.');
+    } finally {
+      setUploadingFor(null);
+    }
+  };
+  // Opens in a new tab; the tab is opened before the download so the browser doesn't block it as a popup
+  const viewReport = async (poly: { resultid: number; reportattachmentid: number; reportcontenttype?: string | null }) => {
+    const viewer = window.open('', '_blank');
+    setOpeningFor(poly.resultid);
+    try {
+      const blob = await fetchClientAttachment({ attachmentid: poly.reportattachmentid, contenttype: poly.reportcontenttype || 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      if (viewer) viewer.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      viewer?.close();
+      onError(err instanceof Error && err.message ? err.message : 'Could not open the polygraph report.');
+    } finally {
+      setOpeningFor(null);
+    }
+  };
 
   const handleNoPolyRequiredChange = async (checked: boolean) => {
     setNoPolySaving(true);
@@ -128,6 +178,7 @@ export default function ClientPolygraphs({
 
   return (
     <div className="space-y-3">
+      <input ref={reportInput} type="file" accept={POLY_REPORT_ACCEPT} className="hidden" onChange={(e) => handleReportChosen(e.target.files?.[0] ?? null)} />
       <div className="bg-slate-950 border border-slate-800 px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <label className={`flex items-center gap-1.5 text-slate-200 whitespace-nowrap ${noPolyOverride && !noPolySaving ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
@@ -233,6 +284,35 @@ export default function ClientPolygraphs({
                       : 'Not recorded'}
                   </span>
                 </p>
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  {poly.reportattachmentid ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => viewReport(poly)}
+                        disabled={openingFor === poly.resultid}
+                        className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                      >
+                        <Eye size={14} /> {openingFor === poly.resultid ? 'Opening...' : 'View Report'}
+                      </button>
+                      <span className="flex items-center gap-1 text-xs text-slate-400 min-w-0" title={poly.reportfilename || ''}>
+                        <FileText size={13} className="shrink-0" /><span className="truncate max-w-[16rem]">{poly.reportfilename}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-500 italic">No report attached</span>
+                  )}
+                  {canAttachReport && (
+                    <button
+                      type="button"
+                      onClick={() => chooseReportFor(poly.resultid)}
+                      disabled={uploadingFor !== null}
+                      className="flex items-center gap-1.5 border border-slate-700 hover:bg-slate-800 disabled:opacity-50 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                    >
+                      <Upload size={14} /> {uploadingFor === poly.resultid ? 'Uploading...' : poly.reportattachmentid ? 'Replace Report' : 'Attach Report'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </Fragment>

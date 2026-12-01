@@ -352,6 +352,10 @@ export interface PolygraphResult {
     notes: string | null;
     // Local wall-clock time (YYYY-MM-DDTHH:MM:SS), so time zones cannot shift it
     polygraphdatetime: string | null;
+    // The examiner's report, one of the client's attachments (null when none is attached)
+    reportattachmentid: number | null;
+    reportfilename: string | null;
+    reportcontenttype: string | null;
 }
 
 // Reduced treatment fee until a date
@@ -1626,13 +1630,33 @@ export async function createPolygraphSlot(data: { location: string; address: str
 export async function submitPolygraphResult(data: {
     client: number; date: string; type: string; results: string; polygrapher: string; notes: string;
     slotId: number; incentiveContinued: boolean; user: string;
-}): Promise<{ success: true }> {
+}): Promise<{ success: true; resultId: number }> {
     const res = await apiFetch(`${API_BASE}/polygraphs/results`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
     });
     return jsonResponse(res, 'Error completing polygraph slot.');
+}
+
+// Attaches (or replaces) the examiner's report on a result. Sent as raw bytes like an attachment; the server saves it
+// to the client's attachments and links it to the result.
+export async function uploadPolygraphReport(resultId: number, file: File, user: string): Promise<{ attachmentId: number; fileName: string }> {
+    const res = await apiFetch(`${API_BASE}/polygraphs/results/${resultId}/report`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name),
+            'X-File-Type': file.type || 'application/octet-stream',
+            'X-User': user,
+        },
+        body: file,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(body.error || (res.status === 413 ? 'The polygraph report is larger than 25 MB.' : `Upload failed (server responded ${res.status}).`));
+    }
+    return body;
 }
 
 export interface GroupReportRow {
@@ -2385,7 +2409,7 @@ export async function uploadClientAttachment(clientId: number, file: File, user:
 }
 
 // The file as a Blob typed with its saved content type, for viewing, downloading, or printing
-export async function fetchClientAttachment(attachment: ClientAttachment): Promise<Blob> {
+export async function fetchClientAttachment(attachment: Pick<ClientAttachment, 'attachmentid' | 'contenttype'>): Promise<Blob> {
     const res = await apiFetch(`${API_BASE}/attachments/${attachment.attachmentid}`);
     if (!res.ok) {
         const body = await res.json().catch(() => ({}));

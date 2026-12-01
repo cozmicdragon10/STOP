@@ -8,6 +8,7 @@ const { LAST_POLY_RESULT_SQL, NO_POLY_PROGRAM_TYPES, POLY_INCENTIVE_OVERRIDE_RES
 const { FEDERAL_PROGRAM_TYPES } = require('../lib/busPasses');
 const { federalPolyNeeds, postCopay } = require('../lib/copays');
 const { ACTIVE_DEBT_LIMIT } = require('../lib/sql');
+const { POLY_REPORT_MAX_BYTES, isPolyReportType } = require('../lib/polyReports');
 
 const router = express.Router();
 
@@ -153,9 +154,9 @@ router.post('/api/polygraphs/results', async (req, res) => {
                 polygraphDateTime = `${dateStr} ${slot.time}`;
             }
         }
-        await pool.query(
+        const inserted = await pool.query(
             `INSERT INTO PolygraphResults (Client, Date, Type, Results, Polygrapher, Notes, PolygraphDateTime, IncentiveContinued)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ResultId`,
             [client, date, type, results, polygrapher, notes, polygraphDateTime, continueIncentive]
         );
         const examiner = (await pool.query('SELECT DisplayName FROM EmployeeRoles WHERE EmployeeEmail = $1', [polygrapher])).rows[0]?.displayname || polygrapher;
@@ -165,9 +166,66 @@ router.post('/api/polygraphs/results', async (req, res) => {
                 + (continueIncentive ? ' Incentive program continued by Business Administrator override.' : '')
                 + (String(notes || '').trim() ? ` Notes: ${shortText(notes)}` : ''),
         });
-        res.status(201).json({ success: true });
+        res.status(201).json({ success: true, resultId: inserted.rows[0].resultid });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+// Attaches the examiner's report to a result: saved as one of the client's attachments and linked to the result.
+// Sent as raw bytes like any attachment (name and type in headers). Replacing a report links the new file; the old one
+// stays on the Attachments tab. Counselors can view reports but not attach them (lib/counselorAccess.js).
+router.post('/api/polygraphs/results/:resultId/report', express.raw({ type: 'application/octet-stream', limit: POLY_REPORT_MAX_BYTES }), async (req, res) => {
+    const db = await pool.connect();
+    try {
+        const user = req.get('X-User') || '';
+        const fileName = decodeURIComponent(req.get('X-File-Name') || '').trim();
+        const contentType = (req.get('X-File-Type') || '').toLowerCase();
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+            return res.status(400).json({ error: 'Choose the polygraph report file.' });
+        }
+        if (!fileName) {
+            return res.status(400).json({ error: 'The file needs a name.' });
+        }
+        if (!isPolyReportType(contentType)) {
+            return res.status(400).json({ error: 'The polygraph report must be a PDF or a picture (PNG, JPG, GIF, WebP or BMP).' });
+        }
+        const roleRes = await db.query('SELECT 1 FROM EmployeeRoles WHERE EmployeeEmail = $1 AND Active = TRUE', [user]);
+        if (roleRes.rows.length === 0) {
+            return res.status(403).json({ error: 'Only active employees can attach polygraph reports.' });
+        }
+        await db.query('BEGIN');
+        const resultRes = await db.query(
+            'SELECT Client, Type, Date, PolygraphDateTime, ReportAttachmentId FROM PolygraphResults WHERE ResultId = $1 FOR UPDATE',
+            [req.params.resultId]);
+        const result = resultRes.rows[0];
+        if (!result) {
+            await db.query('ROLLBACK');
+            return res.status(404).json({ error: 'Polygraph result not found.' });
+        }
+        if (!result.client) {
+            await db.query('ROLLBACK');
+            return res.status(400).json({ error: 'This polygraph result has no client, so the report has nowhere to go.' });
+        }
+        const attachment = (await db.query(
+            `INSERT INTO ClientAttachments (ClientId, FileName, ContentType, FileSize, Data, UploadedBy)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING AttachmentId, FileName`,
+            [result.client, fileName.slice(0, 255), contentType, req.body.length, req.body, user])).rows[0];
+        await db.query('UPDATE PolygraphResults SET ReportAttachmentId = $1 WHERE ResultId = $2', [attachment.attachmentid, req.params.resultId]);
+        const polyText = `${result.type ? `${result.type} polygraph` : 'Polygraph'} of ${dateText(result.polygraphdatetime || result.date)}`;
+        await logClientChange(db, {
+            clientId: result.client, changedBy: user, changeType: 'Polygraph',
+            newValue: result.reportattachmentid ? 'Report replaced' : 'Report attached',
+            details: `${attachment.filename} attached as the report for the ${polyText}.`,
+        });
+        await db.query('COMMIT');
+        await logAction(user, 'Attach Polygraph Report', `Client ID ${result.client}, result ${req.params.resultId}: ${attachment.filename}`);
+        res.status(201).json({ success: true, attachmentId: attachment.attachmentid, fileName: attachment.filename });
+    } catch (err) {
+        await db.query('ROLLBACK').catch(() => {});
+        res.status(500).json({ error: err.message });
+    } finally {
+        db.release();
     }
 });
 

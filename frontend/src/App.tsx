@@ -1643,6 +1643,17 @@ export default function App() {
                   scheduling={loading || polyAssign.saving}
                   error={error}
                   onNoPolyRequiredSaved={handleNoPolyRequiredSaved}
+                  canAttachReport={!isCounselor}
+                  onReportAttached={async (message) => {
+                    const clientId = selectedClientDetail.clientid;
+                    setSuccessMsg(message);
+                    try {
+                      const polys = await getClientPolygraphs(clientId);
+                      if (clientPolygraphsFor === clientId) setClientPolygraphs(polys);
+                    } catch (err) {
+                      setError(err instanceof Error && err.message ? err.message : 'Failed to reload polygraphs.');
+                    }
+                  }}
                   onError={setError}
                 />
               )}

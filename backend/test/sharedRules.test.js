@@ -10,6 +10,14 @@ const { POLY_VOUCHER_MAX_BY_PHASE } = require('../lib/poly');
 
 const frontend = (file) => import(pathToFileURL(path.join(__dirname, '..', '..', 'frontend', 'src', 'utils', file)).href);
 
+// Polygraph report file types (lib/polyReports.js)
+test('polygraph report types match', async () => {
+    const { POLY_REPORT_TYPES: browser, POLY_REPORT_MAX_BYTES: browserMax } = await frontend('polyReports.ts');
+    const { POLY_REPORT_TYPES, POLY_REPORT_MAX_BYTES } = require('../lib/polyReports');
+    assert.deepEqual([...POLY_REPORT_TYPES], [...browser]);
+    assert.equal(POLY_REPORT_MAX_BYTES, browserMax);
+});
+
 // The director's reports count these as discharges (routes/directorReports.js)
 test('discharge statuses match', async () => {
     const { DISCHARGE_STATUSES: browser } = await frontend('clients.ts');

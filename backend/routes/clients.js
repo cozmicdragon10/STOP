@@ -725,9 +725,11 @@ router.get('/api/clients/:id/polygraphs', async (req, res) => {
         const { id } = req.params;
         // PolygraphDateTime goes out as local wall-clock text so time zones cannot shift it
         const result = await pool.query(
-            `SELECT ResultId, AppointmentId, Client, Date, Type, Results, Polygrapher, Notes,
-                    to_char(PolygraphDateTime, 'YYYY-MM-DD"T"HH24:MI:SS') AS PolygraphDateTime
-             FROM PolygraphResults WHERE Client = $1 ORDER BY COALESCE(PolygraphDateTime, Date) DESC`,
+            `SELECT p.ResultId, p.AppointmentId, p.Client, p.Date, p.Type, p.Results, p.Polygrapher, p.Notes,
+                    to_char(p.PolygraphDateTime, 'YYYY-MM-DD"T"HH24:MI:SS') AS PolygraphDateTime,
+                    a.AttachmentId AS ReportAttachmentId, a.FileName AS ReportFileName, a.ContentType AS ReportContentType
+             FROM PolygraphResults p LEFT JOIN ClientAttachments a ON a.AttachmentId = p.ReportAttachmentId
+             WHERE p.Client = $1 ORDER BY COALESCE(p.PolygraphDateTime, p.Date) DESC`,
             [id]
         );
         res.json(result.rows);

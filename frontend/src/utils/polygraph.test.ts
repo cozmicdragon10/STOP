@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { POLY_VOUCHER_MAX, polygraphHistoryText, polygraphNotice, rosterPolygraphNotice, polySchedulingNeeds, polyVoucherReturnRule, polyResultTone, slotStart, cancelReservationHint, cancelReservationLabel } from './polygraph';
+import { polyReportFileProblem } from './polyReports';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -144,5 +145,18 @@ describe('rosterPolygraphNotice', () => {
   it('skips programs without polygraphs and No Poly Required', () => {
     expect(rosterPolygraphNotice({ programtype: 'BIP', lastpoly: '2025-01-01', lastattended: '2026-07-05' }, today)).toBeNull();
     expect(rosterPolygraphNotice({ programtype: 'State SO', nopolyrequired: true, lastpoly: '2025-01-01' }, today)).toBeNull();
+  });
+});
+
+describe('polyReportFileProblem', () => {
+  it('takes PDFs and pictures up to 25 MB', () => {
+    expect(polyReportFileProblem({ type: 'application/pdf', size: 1000 })).toBe('');
+    expect(polyReportFileProblem({ type: 'image/JPEG', size: 25 * 1024 * 1024 })).toBe('');
+  });
+  it('refuses other types, empty files, and files over 25 MB', () => {
+    expect(polyReportFileProblem({ type: 'application/msword', size: 1000 })).toMatch(/PDF or a picture/);
+    expect(polyReportFileProblem({ type: 'text/html', size: 1000 })).toMatch(/PDF or a picture/);
+    expect(polyReportFileProblem({ type: 'application/pdf', size: 0 })).toMatch(/empty/);
+    expect(polyReportFileProblem({ type: 'application/pdf', size: 25 * 1024 * 1024 + 1 })).toMatch(/25 MB/);
   });
 });
