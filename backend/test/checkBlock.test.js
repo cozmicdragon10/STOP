@@ -21,7 +21,7 @@ test('a client without a block may pay by check', async () => {
 test('a blocked client is refused with a 403 naming them and the reason', async () => {
     await assert.rejects(
         assertCheckAllowed(dbWith({ firstname: 'Jason', lastname: 'Sanchez', checkpaymentsblocked: true, checkblockreason: 'Check #1042 returned NSF' }), 1),
-        (err) => err.status === 403 && /Jason Sanchez can't pay by check \(Check #1042 returned NSF\)/.test(err.message),
+        (err) => err.status === 403 && /Sanchez, Jason can't pay by check \(Check #1042 returned NSF\)/.test(err.message),
     );
 });
 

@@ -656,7 +656,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
                   type="button"
                   onClick={() => toggleHidden(c.clientid)}
                   aria-pressed={hidden}
-                  aria-label={hidden ? 'Show this client again' : `Hide ${c.firstname} ${c.lastname} from view`}
+                  aria-label={hidden ? 'Show this client again' : `Hide ${c.lastname}, ${c.firstname} from view`}
                   className={`shrink-0 flex items-center justify-center px-3 border-r border-slate-800 ${hidden ? 'bg-amber-500/15 text-amber-300' : 'text-slate-400'}`}
                 >
                   {hidden ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -717,8 +717,8 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
                       type="button"
                       onClick={() => toggleHidden(c.clientid)}
                       aria-pressed={hidden}
-                      title={hidden ? 'Show this client again' : `Hide ${c.firstname} ${c.lastname} from view`}
-                      aria-label={hidden ? 'Show this client again' : `Hide ${c.firstname} ${c.lastname} from view`}
+                      title={hidden ? 'Show this client again' : `Hide ${c.lastname}, ${c.firstname} from view`}
+                      aria-label={hidden ? 'Show this client again' : `Hide ${c.lastname}, ${c.firstname} from view`}
                       className={`border p-1.5 rounded ${hidden ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-amber-500/20 hover:text-amber-300'}`}
                     >
                       {hidden ? <Eye size={13} /> : <EyeOff size={13} />}

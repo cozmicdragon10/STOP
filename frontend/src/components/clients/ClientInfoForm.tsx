@@ -197,7 +197,7 @@ export default function ClientInfoForm({ client, discharged, groups, directoryAg
           <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-6 w-full max-w-md max-h-full overflow-y-auto space-y-4 text-sm">
             <div>
               <h3 id="unsaved-changes-title" className="font-semibold text-white">Save your changes?</h3>
-              <p className="text-xs text-slate-400 mt-1">You changed {client.firstname} {client.lastname}'s information and haven't saved it.</p>
+              <p className="text-xs text-slate-400 mt-1">You changed {client.lastname}, {client.firstname}'s information and haven't saved it.</p>
             </div>
             {error && <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">

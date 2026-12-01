@@ -215,7 +215,7 @@ export default function AssessmentCalendar({ clients, counselors, user, onNewAss
     setUnassigning({ ...unassigning, saving: true, error: '' });
     try {
       await unassignAssessmentSlot(unassigning.appt.appointmentid, reason);
-      onSuccess(`${unassigning.appt.firstname} ${unassigning.appt.lastname} was taken off the time, and the reason was added to their case notes. The time is open again.`);
+      onSuccess(`${unassigning.appt.lastname}, ${unassigning.appt.firstname} was taken off the time, and the reason was added to their case notes. The time is open again.`);
       setUnassigning(null);
       reload();
     } catch (err) {
@@ -223,7 +223,7 @@ export default function AssessmentCalendar({ clients, counselors, user, onNewAss
     }
   };
   const cancel = async (a: AssessmentAppointment) => {
-    const what = a.status === 'Open' ? `the open time with ${a.assessor}` : `the assessment for ${a.firstname} ${a.lastname}`;
+    const what = a.status === 'Open' ? `the open time with ${a.assessor}` : `the assessment for ${a.lastname}, ${a.firstname}`;
     if (!(await askConfirm({ title: `Cancel ${what} on ${longDay(a.apptdate)} at ${formatDisplayTime(a.appttime)}?`, confirmLabel: a.status === 'Open' ? 'Remove Time' : 'Cancel Assessment', cancelLabel: 'Keep', danger: true }))) return;
     act(() => cancelAssessmentAppointment(a.appointmentid), a.status === 'Open' ? 'Open time removed.' : 'Assessment cancelled.');
   };
@@ -407,7 +407,7 @@ export default function AssessmentCalendar({ clients, counselors, user, onNewAss
       )}
       {unassigning && (
         <PopupDialog
-          title={`Unassign ${unassigning.appt.firstname} ${unassigning.appt.lastname}`}
+          title={`Unassign ${unassigning.appt.lastname}, ${unassigning.appt.firstname}`}
           subtitle={`${longDay(unassigning.appt.apptdate)} at ${formatDisplayTime(unassigning.appt.appttime)} · ${unassigning.appt.location || 'No location set'} · ${unassigning.appt.assessor}`}
           busy={unassigning.saving}
           onClose={() => setUnassigning(null)}>

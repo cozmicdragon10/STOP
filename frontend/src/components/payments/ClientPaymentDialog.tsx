@@ -155,7 +155,7 @@ export default function ClientPaymentDialog({ client, balance, checkIn = NO_CHEC
             polyFee,
           },
         });
-        onSuccess(`$${amount.toFixed(2)} ${methodText} payment recorded for ${client.firstname} ${client.lastname}.`);
+        onSuccess(`$${amount.toFixed(2)} ${methodText} payment recorded for ${client.lastname}, ${client.firstname}.`);
         onProcessed(Number(res.newBalance), newPolyPaid, Number(res.polyFeeVoucher ?? client.polyfeevoucher ?? 0));
       } catch (err: unknown) {
         const reason = err instanceof Error && err.message ? err.message : 'Payment could not be processed.';

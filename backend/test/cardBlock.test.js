@@ -13,7 +13,7 @@ test('a client without a block may pay by card', async () => {
 test('a blocked client is refused with a 403 naming them and the reason', async () => {
     await assert.rejects(
         assertCardAllowed(dbWith({ firstname: 'Jason', lastname: 'Sanchez', cardpaymentsblocked: true, cardblockreason: 'Disputed charge' }), 1),
-        (err) => err.status === 403 && /Jason Sanchez can't pay by credit card \(Disputed charge\)/.test(err.message),
+        (err) => err.status === 403 && /Sanchez, Jason can't pay by credit card \(Disputed charge\)/.test(err.message),
     );
 });
 

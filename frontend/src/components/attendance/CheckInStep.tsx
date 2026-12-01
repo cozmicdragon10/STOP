@@ -205,7 +205,7 @@ export default function CheckInStep({ group, wf, onOpenSearch, onOpenClient }: P
                     type="button"
                     onClick={() => wf.removeEntry(e.client.clientid)}
                     className="text-slate-400 hover:text-red-400 p-1 rounded"
-                    aria-label={`Remove ${e.client.firstname} ${e.client.lastname} from sheet`}
+                    aria-label={`Remove ${e.client.lastname}, ${e.client.firstname} from sheet`}
                   >
                     <Trash2 size={14} />
                   </button>

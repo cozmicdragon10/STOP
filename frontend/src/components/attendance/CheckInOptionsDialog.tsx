@@ -131,7 +131,7 @@ export default function CheckInOptionsDialog({ clients, createdBy, onConfirm, on
           date: new Date().toLocaleString(),
         },
       });
-      onSuccess(`Card payment processed for ${c.firstname} ${c.lastname}.`);
+      onSuccess(`Card payment processed for ${c.lastname}, ${c.firstname}.`);
       onProcessed();
     } catch (err: unknown) {
       updateRow(c.clientid, { processing: false });

@@ -15,7 +15,7 @@ async function assertCheckAllowed(db, clientId) {
     const res = await db.query('SELECT FirstName, LastName, CheckPaymentsBlocked, CheckBlockReason FROM Clients WHERE ClientId = $1', [clientId]);
     const c = res.rows[0];
     if (c?.checkpaymentsblocked) {
-        throw Object.assign(new Error(checkBlockedMessage(`${c.firstname} ${c.lastname}`, c.checkblockreason)), { status: 403 });
+        throw Object.assign(new Error(checkBlockedMessage(`${c.lastname}, ${c.firstname}`, c.checkblockreason)), { status: 403 });
     }
 }
 

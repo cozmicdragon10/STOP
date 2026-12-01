@@ -317,7 +317,7 @@ const changeProgramStatus = (action) => async (req, res) => {
                 client, dischargeType: status, subcategories: chosen, note: note.trim(), dischargedOn, dischargedBy: withCredentials(roleRes.rows[0].displayname || user, roleRes.rows[0].credentials),
             });
             const day = `${dischargedOn.getFullYear()}-${String(dischargedOn.getMonth() + 1).padStart(2, '0')}-${String(dischargedOn.getDate()).padStart(2, '0')}`;
-            summaryFileName = `Discharge Summary - ${client.firstname} ${client.lastname} - ${day}.pdf`;
+            summaryFileName = `Discharge Summary - ${client.lastname}, ${client.firstname} - ${day}.pdf`;
             await db.query(
                 `INSERT INTO ClientAttachments (ClientId, FileName, ContentType, FileSize, Data, UploadedBy) VALUES ($1, $2, 'application/pdf', $3, $4, $5)`,
                 [id, summaryFileName.slice(0, 255), pdf.length, pdf, user]

@@ -76,8 +76,8 @@ export default function ClientLedger({ client, role, userEmail, financials, high
       onCardBlockChanged(clientid, saved);
       setBlockReason(null);
       onSuccess(blocked
-        ? `Credit card payments blocked for ${client.firstname} ${client.lastname}. Only cash will be taken.`
-        : `Credit card payments allowed again for ${client.firstname} ${client.lastname}.`);
+        ? `Credit card payments blocked for ${client.lastname}, ${client.firstname}. Only cash will be taken.`
+        : `Credit card payments allowed again for ${client.lastname}, ${client.firstname}.`);
       return true;
     } catch (err) {
       onError(err instanceof Error && err.message ? err.message : 'Could not change card payments for this client.');
@@ -243,7 +243,7 @@ export default function ClientLedger({ client, role, userEmail, financials, high
     const amount = Math.round(Number(forgive.amount) * 100) / 100;
     const problem = forgivenessProblem({ amount, reason: forgive.reason, owed: forgive.owed });
     if (problem) { setForgiveError(problem); return; }
-    if (!(await askConfirm({ title: `Forgive ${formatMoney(amount)} of ${client.firstname} ${client.lastname}'s debt?`, message: 'This can\'t be undone from the ledger.', confirmLabel: 'Forgive Debt', danger: true }))) return;
+    if (!(await askConfirm({ title: `Forgive ${formatMoney(amount)} of ${client.lastname}, ${client.firstname}'s debt?`, message: 'This can\'t be undone from the ledger.', confirmLabel: 'Forgive Debt', danger: true }))) return;
     const clientid = client.clientid;
     setSaving(true);
     setForgiveError('');
@@ -278,7 +278,7 @@ export default function ClientLedger({ client, role, userEmail, financials, high
               type="button"
               disabled={blockSaving}
               onClick={async () => {
-                if (await askConfirm({ title: `Allow ${client.firstname} ${client.lastname} to pay by credit card again?`, confirmLabel: 'Allow Cards' })) changeCardBlock(false, '');
+                if (await askConfirm({ title: `Allow ${client.lastname}, ${client.firstname} to pay by credit card again?`, confirmLabel: 'Allow Cards' })) changeCardBlock(false, '');
               }}
               className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-500/40 hover:bg-amber-500/10 disabled:opacity-50"
             >

@@ -370,7 +370,7 @@ export default function GroupCheckInWorkflow({ groups, clients, createdBy, canPi
                         onClick={() => wf.undoRemoval(entry.client.clientid)}
                         disabled={wf.submitting}
                         className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40"
-                        aria-label={`Undo removing ${entry.client.firstname} ${entry.client.lastname}`}
+                        aria-label={`Undo removing ${entry.client.lastname}, ${entry.client.firstname}`}
                       >
                         <Undo2 size={12} /> Undo
                       </button>

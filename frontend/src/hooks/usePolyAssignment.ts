@@ -52,7 +52,7 @@ export function usePolyAssignment({ role, userEmail, clients, setClients, setPol
   // Offers one payment covering what blocks scheduling: the rest of the poly fee first (which fills the vouchers),
   // then the account balance. Short vouchers with nothing owed on the poly fee must be fixed in Edit Info.
   const promptPayment = (client: ClientRow) => {
-    const name = `${client.firstname} ${client.lastname}`;
+    const name = `${client.lastname}, ${client.firstname}`;
     const { vouchers, fullSet, polyFeePaid, polyFee, short, polyDue, balanceDue, federalCopay } = polySchedulingNeeds(client);
     if (federalCopay !== null) {
       // Federal: only reached when the polygraph copay would put the account past a Max Debt Override

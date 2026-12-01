@@ -74,7 +74,7 @@ function ReviewRow({ entry, balance, onChange, onRemove, onMakePayment, onPrint,
               type="button"
               onClick={onRemove}
               className="text-slate-400 hover:text-red-400 p-1 rounded"
-              aria-label={`Remove ${client.firstname} ${client.lastname} from session`}
+              aria-label={`Remove ${client.lastname}, ${client.firstname} from session`}
             >
               <Trash2 size={14} />
             </button>

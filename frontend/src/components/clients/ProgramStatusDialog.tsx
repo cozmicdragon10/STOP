@@ -47,7 +47,7 @@ export default function ProgramStatusDialog({ action, client, employees, groupCo
   const chosen = subcategories ? subcategories.filter(s => picked.includes(s)) : [];
   const choiceLabel = chosen.length ? `${choice} (${chosen.join(', ')})` : choice;
   const toggleSubcategory = (s: string) => setPicked(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
-  const name = `${client.firstname} ${client.lastname}`;
+  const name = `${client.lastname}, ${client.firstname}`;
 
   const handleConfirm = async () => {
     setSaving(true);

@@ -30,7 +30,7 @@ export default function CheckBlockPanel({ client, isAdmin, onChanged, onSuccess,
   const [reason, setReason] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   useUnsavedForm(!!reason?.trim());
-  const name = `${client.firstname} ${client.lastname}`;
+  const name = `${client.lastname}, ${client.firstname}`;
 
   const change = async (blocked: boolean, why: string) => {
     const clientid = client.clientid;

@@ -580,7 +580,7 @@ export default function App() {
     const clientid = selectedClientDetail.clientid;
     setSelectedClientDetail(c => (c && c.clientid === clientid ? { ...c, nopolyrequired: saved } : c));
     setClients(prev => prev.map(c => c.clientid === clientid ? { ...c, nopolyrequired: saved } : c));
-    setSuccessMsg(`No Poly Required ${saved ? 'checked' : 'unchecked'} for ${selectedClientDetail.firstname} ${selectedClientDetail.lastname}.`);
+    setSuccessMsg(`No Poly Required ${saved ? 'checked' : 'unchecked'} for ${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}.`);
     setClientNotes(await getClientNotes(clientid));
   };
 
@@ -599,7 +599,7 @@ export default function App() {
     setSelectedClientDetail(c => (c && c.clientid === clientid ? { ...c, buspasses: busPasses } : c));
     setClients(prev => prev.map(c => c.clientid === clientid ? { ...c, buspasses: busPasses } : c));
     setClientNotes(prev => [note, ...prev]);
-    setSuccessMsg(`Bus pass granted to ${selectedClientDetail.firstname} ${selectedClientDetail.lastname}. ${busPasses} left.`);
+    setSuccessMsg(`Bus pass granted to ${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}. ${busPasses} left.`);
   };
 
   // The open account's Delete button shows only for Business Administrators and only when the server says the client can
@@ -1304,14 +1304,14 @@ export default function App() {
         {selectedClientDetail && showCallIn && (
           <CallInDialog
             clientId={selectedClientDetail.clientid}
-            clientName={`${selectedClientDetail.firstname} ${selectedClientDetail.lastname}`}
+            clientName={`${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}`}
             userEmail={user.employeeemail}
             canExcuse={role === 'Business Administrator'}
             onClose={() => setShowCallIn(false)}
             onLogged={async () => {
               const clientid = selectedClientDetail.clientid;
               setShowCallIn(false);
-              setSuccessMsg(`Call-in logged for ${selectedClientDetail.firstname} ${selectedClientDetail.lastname}.`);
+              setSuccessMsg(`Call-in logged for ${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}.`);
               loadDashboardData();
               setClientNotes(await getClientNotes(clientid));
             }}
@@ -1331,7 +1331,7 @@ export default function App() {
 
                 <div className="min-w-0 pr-12 md:pr-0 md:flex-1 md:min-w-[16rem]">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h2 className="text-xl font-bold text-white">{selectedClientDetail.firstname} {selectedClientDetail.lastname}</h2>
+                    <h2 className="text-xl font-bold text-white">{selectedClientDetail.lastname}, {selectedClientDetail.firstname}</h2>
                     {role !== 'Polygrapher' && (
                     <span
                       title="Account balance"
@@ -1402,9 +1402,9 @@ export default function App() {
                   {role === 'Business Administrator' && deletableClientId === selectedClientDetail.clientid && (
                     <button
                       title="Delete client"
-                      aria-label={`Delete ${selectedClientDetail.firstname} ${selectedClientDetail.lastname}`}
+                      aria-label={`Delete ${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}`}
                       onClick={async () => {
-                        if (!(await askConfirm({ title: `Delete client ${selectedClientDetail.firstname} ${selectedClientDetail.lastname}?`, message: 'This action cannot be undone.', confirmLabel: 'Delete Client', danger: true }))) return;
+                        if (!(await askConfirm({ title: `Delete client ${selectedClientDetail.lastname}, ${selectedClientDetail.firstname}?`, message: 'This action cannot be undone.', confirmLabel: 'Delete Client', danger: true }))) return;
                         setLoading(true);
                         try {
                           await deleteClient(selectedClientDetail.clientid, user.employeeemail);

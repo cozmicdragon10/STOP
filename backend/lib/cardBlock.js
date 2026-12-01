@@ -9,7 +9,7 @@ async function assertCardAllowed(db, clientId) {
     const res = await db.query('SELECT FirstName, LastName, CardPaymentsBlocked, CardBlockReason FROM Clients WHERE ClientId = $1', [clientId]);
     const c = res.rows[0];
     if (c?.cardpaymentsblocked) {
-        throw Object.assign(new Error(cardBlockedMessage(`${c.firstname} ${c.lastname}`, c.cardblockreason)), { status: 403 });
+        throw Object.assign(new Error(cardBlockedMessage(`${c.lastname}, ${c.firstname}`, c.cardblockreason)), { status: 403 });
     }
 }
 
