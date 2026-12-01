@@ -1,34 +1,42 @@
-// Moves the clients who were in the old "Tulsa Polys - North" group (old GroupId 136) but came over as Federal SO
-// (old phase 14, not 35 Federal Polygraphs) into Poly Only / Polygraphs and the Polys North group, active or not
-// (user's call, 2026-12-01). Run after importClients.js and polyGroups.js.
+// Moves the clients who were in an old polygraph group but came over as Federal SO (old phase 14, not 35 Federal
+// Polygraphs) into Poly Only / Polygraphs and the matching Polys group, active or not (user's call: North 2026-12-01,
+// East 2026-12-01). Run after importClients.js and polyGroups.js.
 //
-//   node import/polysNorthFedSO.js [folder]            dry run: makes the changes in a transaction, reports, rolls back
-//   node import/polysNorthFedSO.js [folder] --commit   same, then commits
+//   node import/polysFedSO.js north|east [folder]            dry run: makes the changes in a transaction, reports, rolls back
+//   node import/polysFedSO.js north|east [folder] --commit   same, then commits
 //
+// north: old "Tulsa Polys - North" (old GroupId 136) -> Polys North. east: old "Polygraphs" (old GroupId 118) -> Polys East.
 // folder defaults to D:\DataImports and must hold ClientData.csv. Only Federal SO clients with no group are moved; any
 // that were given a group in the app since are left alone and listed. Leaving an SO program drops an individual group,
 // as Edit Info does (routes/clients.js).
 const { pool } = require('../db');
 const { readCsv, num, ensureNotImported, logImport, runImport } = require('./csv');
 
+const TARGETS = {
+    north: { oldGroup: 136, oldName: 'Tulsa Polys - North', groupName: 'Polys North', action: 'Polys North Federal SO' },
+    east: { oldGroup: 118, oldName: 'Polygraphs', groupName: 'Polys East', action: 'Polys East Federal SO' },
+};
 const args = process.argv.slice(2);
 const COMMIT = args.includes('--commit');
-const FOLDER = args.find(a => !a.startsWith('--')) || 'D:\\DataImports';
-const ACTION = 'Polys North Federal SO';
+const [which, folderArg] = args.filter(a => !a.startsWith('--'));
+const target = TARGETS[String(which || '').toLowerCase()];
+if (!target) {
+    console.error('Usage: node import/polysFedSO.js north|east [folder] [--commit]');
+    process.exit(1);
+}
+const FOLDER = folderArg || 'D:\\DataImports';
 const IMPORTED_BY = 'Data Import';
-const OLD_GROUP = 136;
-const GROUP_NAME = 'Polys North';
 const FROM_PROGRAM = 'Federal SO';
 const TO_PROGRAM = 'Poly Only';
 const TO_PHASE = 'Polygraphs';
-const DETAILS = 'In the old system\'s "Tulsa Polys - North" group.';
+const DETAILS = `In the old system's "${target.oldName}" group.`;
 
 runImport(pool, COMMIT, async (db) => {
-    await ensureNotImported(db, ACTION);
-    const group = (await db.query('SELECT GroupId FROM Groups WHERE GroupName = $1', [GROUP_NAME])).rows[0];
-    if (!group) throw new Error(`No "${GROUP_NAME}" group; run polyGroups.js first.`);
+    await ensureNotImported(db, target.action);
+    const group = (await db.query('SELECT GroupId FROM Groups WHERE GroupName = $1', [target.groupName])).rows[0];
+    if (!group) throw new Error(`No "${target.groupName}" group; run polyGroups.js first.`);
 
-    const oldIds = readCsv(FOLDER, 'ClientData.csv').rows.filter(r => num(r.GroupId) === OLD_GROUP).map(r => num(r.ClientId));
+    const oldIds = readCsv(FOLDER, 'ClientData.csv').rows.filter(r => num(r.GroupId) === target.oldGroup).map(r => num(r.ClientId));
     const clients = (await db.query(
         `SELECT c.ClientId, c.LastName || ', ' || c.FirstName AS name, c.ProgramStatus, c.Phase, c.GroupId, c.IndividualGroupId,
                 ig.GroupName AS individualgroup
@@ -46,14 +54,14 @@ runImport(pool, COMMIT, async (db) => {
             [TO_PROGRAM, TO_PHASE, group.groupid, c.clientid]);
         await log(c.clientid, 'Program Type', FROM_PROGRAM, TO_PROGRAM);
         if (c.phase !== TO_PHASE) await log(c.clientid, 'Phase', c.phase, TO_PHASE);
-        await log(c.clientid, 'Group', null, GROUP_NAME);
+        await log(c.clientid, 'Group', null, target.groupName);
         if (c.individualgroupid) await log(c.clientid, 'Individual Group', c.individualgroup, null);
         moved.push({ id: c.clientid, name: c.name, status: c.programstatus, droppedIndividual: c.individualgroup || '' });
     }
 
-    const summary = `Moved ${moved.length} Federal SO clients from old "Tulsa Polys - North" to Poly Only / Polygraphs in ${GROUP_NAME} ` +
+    const summary = `Moved ${moved.length} Federal SO clients from old "${target.oldName}" to Poly Only / Polygraphs in ${target.groupName} ` +
         `(${moved.filter(m => m.status === 'Active').length} active).`;
-    await logImport(db, ACTION, summary);
+    await logImport(db, target.action, summary);
     console.log(summary);
     console.table(moved);
     if (skipped.length) { console.log('Left alone (already in a group):'); console.table(skipped); }
