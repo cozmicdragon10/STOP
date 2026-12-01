@@ -1,13 +1,14 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarCheck, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarCheck, Eye, EyeOff } from 'lucide-react';
 import { createClient } from '../../api';
 import type { SupervisingAgent } from '../../api';
 import AgentPicker from '../agents/AgentPicker';
 import { useClientsByStatus } from '../../hooks/useClientsByStatus';
 import { usePagination } from '../../hooks/usePagination';
 import Pagination from '../Pagination';
-import MultiSelect from '../MultiSelect';
+import FilterChips from '../FilterChips';
+import type { ChipFilter } from '../FilterChips';
 import ColumnPicker from '../ColumnPicker';
 import { useColumnLayout } from '../../hooks/useColumnLayout';
 import {
@@ -167,25 +168,16 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
   const [clientFilters, setClientFilters] = useState<ClientFilters>(DEFAULT_CLIENT_FILTERS);
   // Clients with the picked statuses; Status: All and the discharge statuses load discharged clients from the server
   const { clients: statusClients, loading: statusLoading, error: statusError } = useClientsByStatus(clients, clientFilters.status);
-  // Filter row is hidden until toggled; the choice is remembered in this browser. Filters still apply while hidden.
-  const [showClientFilters, setShowClientFilters] = useState(() => {
-    try { return localStorage.getItem('showClientFilters') === 'true'; } catch { return false; }
-  });
-  const toggleClientFilters = () => setShowClientFilters(show => {
-    try { localStorage.setItem('showClientFilters', String(!show)); } catch { /* storage unavailable */ }
-    return !show;
-  });
-  // A filter link from another page: start from the default filters plus the ones asked for, with the filter row open
-  // (for this visit only; the remembered choice is unchanged) and the search cleared, so the list is exactly those clients
+  // A filter link from another page: start from the default filters plus the ones asked for, with the search cleared,
+  // so the list is exactly those clients
   const [appliedRequest, setAppliedRequest] = useState<number | undefined>(undefined);
   if (filterRequest && filterRequest.seq !== appliedRequest) {
     setAppliedRequest(filterRequest.seq);
     setClientFilters({ ...DEFAULT_CLIENT_FILTERS, ...filterRequest.filters });
     setClientSearch('');
     setMineOnly(false);
-    setShowClientFilters(true);
   }
-  // Filters changed from the defaults, shown on the Filters button so hidden filters aren't forgotten
+  // Filters changed from the defaults: Reset filters shows when there are any
   const changedClientFilterCount = (Object.keys(DEFAULT_CLIENT_FILTERS) as (keyof ClientFilters)[])
     .filter(key => JSON.stringify(clientFilters[key]) !== JSON.stringify(DEFAULT_CLIENT_FILTERS[key])).length;
 
@@ -226,7 +218,6 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
 
   // Client directory search: matches name, ID #, agent, group, program, phase, and status
   const clientSearchTerm = clientSearch.trim().toLowerCase();
-  const clientFilterActive = Object.values(clientFilters).some(v => (Array.isArray(v) ? v.length > 0 : Boolean(v)));
   const distinctClientValues = (key: FilterKey): string[] => {
     if (key === 'status') return PROGRAM_STATUSES;
     if (key === 'phase') {
@@ -326,15 +317,35 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
     );
   };
 
-  const filterSelect = (key: FilterKey, title: string, label: (v: string) => string = v => v) => (
-    <MultiSelect
-      label={title}
-      options={distinctClientValues(key)}
-      selected={clientFilters[key]}
-      onChange={(picked) => setClientFilters(f => ({ ...f, [key]: picked }))}
-      optionLabel={label}
-    />
-  );
+  // The filter chips, in the order + Filter lists them
+  const multiFilter = (key: FilterKey, label: string, optionLabel?: (v: string) => string): ChipFilter => ({
+    key, label, kind: 'multi', options: distinctClientValues(key), selected: clientFilters[key],
+    onChange: (picked) => setClientFilters(f => ({ ...f, [key]: picked })), optionLabel,
+  });
+  const singleFilter = <K extends 'feeoverride' | 'pretrial' | 'docnumber'>(key: K, label: string, options: { value: ClientFilters[K]; label: string }[]): ChipFilter => ({
+    key, label, kind: 'single', options, value: clientFilters[key],
+    onChange: (value) => setClientFilters(f => ({ ...f, [key]: value as ClientFilters[K] })),
+  });
+  const chipFilters: ChipFilter[] = [
+    multiFilter('status', 'Status'),
+    multiFilter('programtype', 'Program'),
+    // BIP clients store a week number as their phase
+    multiFilter('phase', 'Phase', phase => (isWholeNumber(phase) ? `Week ${phase} (BIP)` : phase)),
+    multiFilter('currentgroup', 'Group'),
+    // Active clients in a program with groups who have neither a regular nor an individual group: those someone needs
+    // to place, or those waiting for an assessment first (Home page counts open these)
+    {
+      key: 'placement', label: 'Placement', kind: 'single',
+      options: [{ value: 'needs', label: 'Needs a group' }, { value: 'waiting', label: 'Waiting for assessment' }],
+      value: clientFilters.needsgroup ? 'needs' : clientFilters.waitingassessment ? 'waiting' : '',
+      onChange: (value) => setClientFilters(f => ({ ...f, needsgroup: value === 'needs', waitingassessment: value === 'waiting' })),
+    },
+    multiFilter('agent', 'Agent'),
+    singleFilter('feeoverride', 'Fee Override', [{ value: 'active', label: 'Reduced fee active' }, { value: 'none', label: 'No override' }]),
+    // Only Federal SO and Fed Drug Test clients can be pretrial
+    singleFilter('pretrial', 'Pretrial', [{ value: 'yes', label: 'Pretrial' }, { value: 'no', label: 'Not pretrial' }]),
+    singleFilter('docnumber', 'ID #', [{ value: 'missing', label: 'No ID #' }, { value: 'has', label: 'Has ID #' }]),
+  ];
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
@@ -365,17 +376,6 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
             />
             <button
               type="button"
-              onClick={toggleClientFilters}
-              aria-expanded={showClientFilters}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border ${showClientFilters ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
-            >
-              <SlidersHorizontal size={13} /> Filters
-              {changedClientFilterCount > 0 && (
-                <span className="bg-blue-600 text-white rounded-full px-1.5 text-[0.625rem] leading-4">{changedClientFilterCount}</span>
-              )}
-            </button>
-            <button
-              type="button"
               onClick={toggleHideMode}
               aria-pressed={hideMode}
               title={hideMode ? 'Stop hiding and show every client again' : 'Hide clients from view while you look through the list (just for you, until you turn this off)'}
@@ -383,7 +383,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
             >
               {hideMode ? <><Eye size={13} /> Show All{hiddenIds.size > 0 && <span className="bg-amber-500 text-slate-950 rounded-full px-1.5 text-[0.625rem] leading-4">{hiddenIds.size} hidden</span>}</> : <><EyeOff size={13} /> Hide Clients</>}
             </button>
-            {/* Columns only exist on the table; phones show cards, sorted from the Filters panel instead of by column header */}
+            {/* Columns only exist on the table; phones show cards, sorted from the filter row instead of by column header */}
             <div className="hidden md:block"><ColumnPicker layout={columns} labels={ROSTER_COLUMN_LABELS} /></div>
             <span className="text-xs bg-slate-800 px-3 py-1 rounded-full text-slate-300 whitespace-nowrap">
               {statusLoading ? 'Loading…' : filteredClients.length === statusClients.length ? `${statusClients.length} Clients` : `${filteredClients.length} of ${statusClients.length} Clients`}
@@ -391,8 +391,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
           </div>
         </div>
 
-        {showClientFilters && (
-        <div className="flex gap-3 flex-wrap">
+        <FilterChips filters={chipFilters} canReset={changedClientFilterCount > 0} onReset={() => setClientFilters(DEFAULT_CLIENT_FILTERS)}>
         <div className="md:hidden flex items-center gap-2 w-full">
           <select
             aria-label="Sort clients by"
@@ -411,67 +410,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
             {sort.dir === 1 ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
           </button>
         </div>
-          {filterSelect('agent', 'Agent')}
-          {filterSelect('programtype', 'Program Type')}
-          {/* BIP clients store a week number as their phase */}
-          {filterSelect('phase', 'Phase', phase => (isWholeNumber(phase) ? `Week ${phase} (BIP)` : phase))}
-          {filterSelect('currentgroup', 'Current Group')}
-          {filterSelect('status', 'Status')}
-
-          <select
-            value={clientFilters.feeoverride}
-            onChange={(e) => setClientFilters({ ...clientFilters, feeoverride: e.target.value as ClientFilters['feeoverride'] })}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs"
-          >
-            <option value="">Fee Override: All</option>
-            <option value="active">Reduced fee active</option>
-            <option value="none">No override</option>
-          </select>
-
-          {/* Only Federal SO and Fed Drug Test clients can be pretrial */}
-          <select
-            value={clientFilters.pretrial}
-            onChange={(e) => setClientFilters({ ...clientFilters, pretrial: e.target.value as ClientFilters['pretrial'] })}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs"
-          >
-            <option value="">Pretrial: All</option>
-            <option value="yes">Pretrial</option>
-            <option value="no">Not pretrial (Federal SO / Fed Drug Test)</option>
-          </select>
-
-          <select
-            value={clientFilters.docnumber}
-            onChange={(e) => setClientFilters({ ...clientFilters, docnumber: e.target.value as ClientFilters['docnumber'] })}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs"
-          >
-            <option value="">ID #: All</option>
-            <option value="missing">No ID #</option>
-            <option value="has">Has ID #</option>
-          </select>
-
-          {/* Active clients in a program with groups who have neither a regular nor an individual group: those someone
-              needs to place, or those waiting for an assessment first */}
-          <select
-            value={clientFilters.needsgroup ? 'needs' : clientFilters.waitingassessment ? 'waiting' : ''}
-            onChange={(e) => setClientFilters({ ...clientFilters, needsgroup: e.target.value === 'needs', waitingassessment: e.target.value === 'waiting' })}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs"
-          >
-            <option value="">Group: All</option>
-            <option value="needs">Needs a group</option>
-            <option value="waiting">Waiting for assessment</option>
-          </select>
-
-          {clientFilterActive && (
-            <button
-              type="button"
-              onClick={() => setClientFilters(DEFAULT_CLIENT_FILTERS)}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
-            >
-              Reset Filters
-            </button>
-          )}
-        </div>
-        )}
+        </FilterChips>
       </div>
 
       {showNewClientForm && (
