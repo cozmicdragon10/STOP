@@ -84,3 +84,23 @@ test('counselors can reach the assessment work routes', () => {
     assert.equal(isCounselorAllowed('POST', '/api/assessments/12/complete'), true);
     assert.equal(isCounselorAllowed('DELETE', '/api/assessments/12'), false);
 });
+
+test('updating a completed assessment: notes, counselor or type, reopening', () => {
+    const { editsAssessmentNote, changeDetailsProblem, reopenProblem } = require('../lib/assessmentWork');
+    const counselor = { role: 'Counselor', employeeemail: 'kelly@x.com', displayname: 'Kelly McCoy' };
+    assert.equal(editsAssessmentNote(counselor, 'Kelly@x.com'), true);
+    assert.equal(editsAssessmentNote(counselor, 'someone@x.com'), false);
+    assert.equal(editsAssessmentNote({ role: 'Office Admin', employeeemail: 'a@x.com' }, 'someone@x.com'), true);
+
+    const base = { status: 'Completed', oldKind: 'Standard', provider: 'Kelly McCoy' };
+    assert.equal(changeDetailsProblem({ ...base, newKind: 'Standard' }), null);
+    assert.match(changeDetailsProblem({ ...base, newKind: 'BIP Reinstate' }), /Reinstatement Contract signed/);
+    assert.equal(changeDetailsProblem({ ...base, newKind: 'BIP Reinstate', paperworkCompleted: true }), null);
+    assert.equal(changeDetailsProblem({ ...base, status: 'In Progress', newKind: 'BIP Intake' }), null);
+    assert.equal(changeDetailsProblem({ ...base, oldKind: 'BIP Intake', newKind: 'BIP Intake' }), null);
+    assert.match(changeDetailsProblem({ ...base, newKind: 'Standard', provider: ' ' }), /counselor/);
+
+    assert.equal(reopenProblem({ status: 'Completed', reason: 'Results came back' }), null);
+    assert.match(reopenProblem({ status: 'Completed', reason: '  ' }), /why/);
+    assert.match(reopenProblem({ status: 'In Progress', reason: 'x' }), /not completed/);
+});

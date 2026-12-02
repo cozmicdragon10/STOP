@@ -1273,6 +1273,8 @@ export interface AssessmentInProgress {
     // Begun on a DHS invoice or voucher: the client wasn't charged (fee 0) and fundedprice is what it was billed at
     fundedby: 'DHS Voucher' | 'Invoice' | null;
     fundedprice: string | number | null;
+    completedon?: string | null;
+    completedby?: string | null;
     notecount: number;
     lastnoteon: string | null;
 }
@@ -1349,6 +1351,27 @@ export async function completeAssessment(attendanceId: number, data: { paperwork
     return jsonResponse(res, 'Failed to complete the assessment.');
 }
 
+// original: the note's text when editing began (a 409 means someone changed it since)
+export async function editAssessmentNote(attendanceId: number, noteId: number, comments: string, original: string): Promise<AssessmentNote> {
+    const res = await sendJson(`${API_BASE}/assessments/${attendanceId}/notes/${noteId}`, { comments, original }, 'PUT');
+    return jsonResponse(res, 'Failed to save the note.');
+}
+
+// Corrects the counselor and/or type (price and payment stay). original: what was shown when editing began.
+// paperworkCompleted: needed when a completed assessment becomes a BIP intake or reinstate of another kind.
+export async function updateAssessmentDetails(attendanceId: number, data: {
+    provider: string; sessionTypeId: number; paperworkCompleted: boolean; original: { provider: string | null; sessionTypeId: number | null };
+}): Promise<{ success: true }> {
+    const res = await sendJson(`${API_BASE}/assessments/${attendanceId}`, data, 'PUT');
+    return jsonResponse(res, 'Failed to update the assessment.');
+}
+
+// Moves a completed assessment back to In Progress; the reason is saved as a note
+export async function reopenAssessment(attendanceId: number, reason: string): Promise<{ success: true }> {
+    const res = await sendJson(`${API_BASE}/assessments/${attendanceId}/reopen`, { reason });
+    return jsonResponse(res, 'Failed to reopen the assessment.');
+}
+
 // What the session form sends to save (open) or close a session
 export interface IndividualSessionPayload {
     openSessionId?: number | null;
@@ -1375,8 +1398,11 @@ export async function getOpenIndividualSessions(user: string): Promise<OpenIndiv
     return jsonResponse(res, 'Failed to load open sessions.');
 }
 
-export async function getClosedIndividualSessions(user: string): Promise<ClosedIndividualSession[]> {
-    const res = await apiFetch(`${API_BASE}/individual-sessions/closed?user=${encodeURIComponent(user)}`);
+// category 'Assessment': the latest 1000 completed assessments the employee can see; otherwise the latest 100 of both
+// kinds. search: only those matching every word (name, ID #, type, counselor, billed to, M/D/YYYY date), from all history.
+export const CLOSED_ASSESSMENT_LIMIT = 1000;
+export async function getClosedIndividualSessions(user: string, category?: IndividualCategory, search = ''): Promise<ClosedIndividualSession[]> {
+    const res = await apiFetch(`${API_BASE}/individual-sessions/closed?user=${encodeURIComponent(user)}${category ? `&category=${category}` : ''}${search.trim() ? `&q=${encodeURIComponent(search.trim())}` : ''}`);
     return jsonResponse(res, 'Failed to load closed sessions.');
 }
 

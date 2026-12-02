@@ -9,8 +9,8 @@ const { moneyText } = require('../lib/moneyFields');
 const { ACTIVE_DEBT_LIMIT, BIP_CHECKIN_BLOCK, INDIVIDUAL_SESSION_TYPES, NEEDS_OUR_INTAKE, YMD } = require('../lib/sql');
 const { staleFields, staleMessage } = require('../lib/editConflicts');
 const {
-    ASSESSMENT_WORK_ROLES, FUNDING_ROLE, PAPERWORK_KINDS, beginPaymentProblem, completeProblem, fundingProblem, noteProblem, paperworkLabel,
-    worksOnAssessment,
+    ASSESSMENT_WORK_ROLES, FUNDING_ROLE, PAPERWORK_KINDS, beginPaymentProblem, changeDetailsProblem, completeProblem, editsAssessmentNote,
+    fundingProblem, noteProblem, paperworkLabel, reopenProblem, worksOnAssessment,
 } = require('../lib/assessmentWork');
 
 const router = express.Router();
@@ -269,10 +269,16 @@ router.get('/api/individual-sessions/open', async (req, res) => {
 });
 
 // Closed sessions, newest first. Business Administrators see all; others see the ones they opened, closed, or provided.
+// ?category=Assessment: completed assessments only, the most recent 1000 (the Assessments tab pages through them);
+// otherwise the most recent 100 of both kinds. ?q=: only those where every word appears in the client's name (either way
+// round), ID #, type, counselor, billed to, or the begun or completed date (M/D/YYYY), from the whole history.
 router.get('/api/individual-sessions/closed', async (req, res) => {
     try {
         const viewer = await openGroupViewer(req.query.user);
         if (!viewer) return res.json([]);
+        const onlyCategory = INDIVIDUAL_SESSION_TYPES.includes(req.query.category) ? req.query.category : null;
+        const words = String(req.query.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)
+            .map(w => `%${w.replace(/[\\%_]/g, m => `\\${m}`)}%`);
         const result = await pool.query(
             `SELECT a.AttendanceId, a.Client AS ClientId, c.FirstName, c.LastName, a.Type AS Category, st.Name AS SessionTypeName,
                     to_char(a.Date, 'YYYY-MM-DD') AS SessionDate, a.GroupFee AS Fee, a.AccountPaid AS Payment, a.PaymentMethod, a.PaidOnOpen,
@@ -289,11 +295,15 @@ router.get('/api/individual-sessions/closed', async (req, res) => {
              JOIN Clients c ON c.ClientId = a.Client
              LEFT JOIN SessionTypes st ON st.SessionTypeId = a.SessionTypeId
              WHERE a.Type IN ('Assessment', 'Individual') AND a.AssessmentStatus IS DISTINCT FROM 'In Progress'
+               AND ($4::text IS NULL OR a.Type = $4)
                AND ($1::boolean OR LOWER(COALESCE(a.OpenedBy, a.CreatedBy)) = LOWER($2) OR LOWER(a.CreatedBy) = LOWER($2)
                     OR ($3 <> '' AND LOWER(TRIM(a.Provider)) = LOWER(TRIM($3))))
+               AND NOT EXISTS (SELECT 1 FROM unnest($5::text[]) w WHERE LOWER(CONCAT_WS(' ',
+                    c.LastName || ', ' || c.FirstName, c.FirstName || ' ' || c.LastName, c.DOCNumber, st.Name, a.Provider, a.FundedBy,
+                    to_char(a.Date, 'FMMM/FMDD/YYYY'), to_char(COALESCE(a.CompletedOn, a.CreatedOn), 'FMMM/FMDD/YYYY'))) NOT LIKE w)
              ORDER BY a.Date DESC, a.CreatedOn DESC NULLS LAST
-             LIMIT 100`,
-            [viewer.role === 'Business Administrator', viewer.employeeemail, viewer.displayname || '']
+             LIMIT ${onlyCategory ? 1000 : 100}`,
+            [viewer.role === 'Business Administrator', viewer.employeeemail, viewer.displayname || '', onlyCategory, words]
         );
         res.json(result.rows);
     } catch (err) {
@@ -610,7 +620,7 @@ const IN_PROGRESS_COLUMNS = `a.AttendanceId, a.Client AS ClientId, c.FirstName, 
     a.SessionTypeId, COALESCE(st.Name, 'Assessment') AS SessionTypeName, COALESCE(st.Kind, 'Standard') AS Kind,
     to_char(a.Date, 'YYYY-MM-DD') AS BeganOn, (CURRENT_DATE - a.Date) AS DaysOpen, a.Provider, a.GroupFee AS Fee, a.AccountPaid AS Paid,
     a.PaymentMethod, COALESCE(a.OpenedBy, a.CreatedBy) AS OpenedBy, a.CreatedBy AS BegunBy, a.AssessmentStatus, a.FundedBy, a.FundedPrice,
-    n.NoteCount, n.LastNoteOn`;
+    a.CompletedOn, a.CompletedBy, n.NoteCount, n.LastNoteOn`;
 const IN_PROGRESS_FROM = `Attendance a JOIN Clients c ON c.ClientId = a.Client LEFT JOIN SessionTypes st ON st.SessionTypeId = a.SessionTypeId
     LEFT JOIN LATERAL (SELECT COUNT(*)::int AS NoteCount, MAX(x.Date) AS LastNoteOn FROM Notes x
                        WHERE x.AttendanceId = a.AttendanceId AND x.ApprovalStatus IS DISTINCT FROM 'Denied') n ON TRUE`;
@@ -661,12 +671,11 @@ router.get('/api/assessments/:id', async (req, res) => {
     }
 });
 
-// Adds a note to an assessment in progress. It is also a case note on the client's account (category Assessment).
+// Adds a note to an assessment, in progress or completed. It is also a case note on the client's account (category Assessment).
 router.post('/api/assessments/:id/notes', async (req, res) => {
     try {
         const found = await assessmentFor(pool, req.params.id, req.user);
         if (found.error) return res.status(found.status).json({ error: found.error });
-        if (found.row.assessmentstatus !== 'In Progress') return res.status(409).json({ error: 'This assessment is already completed. Add a case note on the client\'s account instead.' });
         const problem = noteProblem(req.body.comments);
         if (problem) return res.status(400).json({ error: problem });
         const text = String(req.body.comments).trim();
@@ -720,6 +729,160 @@ router.post('/api/assessments/:id/complete', async (req, res) => {
         }
         await db.query('COMMIT');
         await logAction(req.user.employeeemail, 'Assessment Completed', `${a.sessiontypename} for ${a.lastname}, ${a.firstname} (Client ID ${a.clientid}), begun ${a.beganon}`);
+        res.json({ success: true });
+    } catch (err) {
+        await db.query('ROLLBACK').catch(() => {});
+        res.status(500).json({ error: err.message });
+    } finally {
+        db.release();
+    }
+});
+
+const insertAssessmentNote = (db, a, user, text, attendanceId) => db.query(
+    `INSERT INTO Notes (Client, Date, "User", Comments, Category, ApprovalStatus, AttendanceId) VALUES ($1, NOW(), $2, $3, 'Assessment', NULL, $4)`,
+    [a.clientid, user, text, attendanceId]
+);
+
+// Changes the text of a note on an assessment (its author or an administrator). original: the text when editing began;
+// if the note was changed since, nothing is saved (409, with the note as it is now).
+router.put('/api/assessments/:id/notes/:noteId', async (req, res) => {
+    try {
+        const found = await assessmentFor(pool, req.params.id, req.user);
+        if (found.error) return res.status(found.status).json({ error: found.error });
+        const problem = noteProblem(req.body.comments);
+        if (problem) return res.status(400).json({ error: problem });
+        const note = (await pool.query(
+            'SELECT NoteId, "User", Comments FROM Notes WHERE NoteId = $1 AND AttendanceId = $2', [req.params.noteId, req.params.id]
+        )).rows[0];
+        if (!note) return res.status(404).json({ error: 'This note was deleted. Refresh the assessment.' });
+        if (!editsAssessmentNote(req.user, note.User)) return res.status(403).json({ error: 'Only the note\'s author or an administrator can change this note.' });
+        const original = typeof req.body.original === 'string' ? req.body.original : null;
+        const text = String(req.body.comments).trim();
+        const updated = await pool.query(
+            `UPDATE Notes SET Comments = $1, EditedBy = $2, EditedOn = NOW()
+             WHERE NoteId = $3 AND ($4::text IS NULL OR COALESCE(Comments, '') = $4)
+             RETURNING NoteId, Date, "User", Comments, EditedBy, EditedOn`,
+            [text, req.user.employeeemail, note.noteid, original]
+        );
+        if (!updated.rows[0]) {
+            return res.status(409).json({ error: 'Not saved: someone else changed this note while you were editing it. Your text is still in the box; refresh to see theirs.' });
+        }
+        await logClientChange(pool, {
+            clientId: found.row.clientid, changedBy: req.user.employeeemail, changeType: 'Case Note', oldValue: note.comments, newValue: text,
+            details: `Note on the ${found.row.sessiontypename} begun ${dateText(found.row.beganon)} edited.`,
+        });
+        await logAction(req.user.employeeemail, 'Assessment Note Edited', `${found.row.sessiontypename} for Client ID ${found.row.clientid} (attendance ${req.params.id}, note ${note.noteid})`);
+        res.json(updated.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Corrects an assessment's counselor (Provider) and/or type. The price and payment stay as they were. original: the
+// { provider, sessionTypeId } shown when editing began; if either changed since, nothing is saved (409).
+// paperworkCompleted: needed when a completed assessment becomes a BIP intake or reinstate of another kind.
+router.put('/api/assessments/:id', async (req, res) => {
+    const db = await pool.connect();
+    try {
+        await db.query('BEGIN');
+        const refuse = async (status, error) => { await db.query('ROLLBACK'); return res.status(status).json({ error }); };
+        const found = await assessmentFor(db, req.params.id, req.user, true);
+        if (found.error) return refuse(found.status, found.error);
+        const a = found.row;
+        const original = req.body.original || {};
+        if (String(original.provider ?? '').trim() !== String(a.provider ?? '').trim()
+            || Number(original.sessionTypeId) !== Number(a.sessiontypeid)) {
+            return refuse(409, 'Not saved: someone else changed this assessment\'s counselor or type while you were editing. Refresh to see the change.');
+        }
+        const provider = String(req.body.provider || '').trim();
+        const sessionTypeId = Number(req.body.sessionTypeId);
+        const providerChanged = provider.toLowerCase() !== String(a.provider || '').trim().toLowerCase();
+        const typeChanged = sessionTypeId !== Number(a.sessiontypeid);
+        if (!providerChanged && !typeChanged) return refuse(400, 'Nothing was changed.');
+        if (providerChanged) {
+            const counselor = (await db.query(
+                `SELECT DisplayName FROM EmployeeRoles WHERE Active = TRUE AND Role = 'Counselor' AND LOWER(TRIM(DisplayName)) = LOWER($1)`, [provider]
+            )).rows[0];
+            if (!counselor) return refuse(400, 'Choose an active counselor.');
+        }
+        const type = (await db.query('SELECT SessionTypeId, Category, Name, Kind, BipOnly, SoOnly, Active FROM SessionTypes WHERE SessionTypeId = $1', [sessionTypeId])).rows[0];
+        if (!type || type.category !== 'Assessment' || (typeChanged && !type.active)) return refuse(400, 'Choose an assessment type from the price list.');
+        const name = `${a.lastname}, ${a.firstname}`;
+        if (typeChanged && type.biponly && a.programtype !== 'BIP') return refuse(400, `${type.name} is only for BIP clients, and ${name} is not in BIP.`);
+        if (typeChanged && type.soonly && !SO_CLIENT_TYPES.includes(a.programtype)) return refuse(400, `${type.name} is only for SO clients, and ${name} is not in SO.`);
+        const problem = changeDetailsProblem({
+            status: a.assessmentstatus, oldKind: a.kind, newKind: type.kind, paperworkCompleted: req.body.paperworkCompleted, provider,
+        });
+        if (problem) return refuse(400, problem);
+        if (typeChanged && a.assessmentstatus === 'In Progress') {
+            const already = await db.query(
+                `SELECT 1 FROM Attendance WHERE Client = $1 AND SessionTypeId = $2 AND AssessmentStatus = 'In Progress' AND AttendanceId <> $3 LIMIT 1`,
+                [a.clientid, sessionTypeId, req.params.id]
+            );
+            if (already.rows[0]) return refuse(409, `${name} already has a ${type.name} in progress.`);
+        }
+        await db.query('UPDATE Attendance SET Provider = $2, SessionTypeId = $3 WHERE AttendanceId = $1', [req.params.id, provider, sessionTypeId]);
+        const changes = [
+            providerChanged ? `counselor ${a.provider || 'none'} → ${provider}` : '',
+            typeChanged ? `type ${a.sessiontypename} → ${type.name}` : '',
+        ].filter(Boolean).join('; ');
+        const paperwork = a.assessmentstatus === 'Completed' && typeChanged && type.kind !== a.kind && PAPERWORK_KINDS.includes(type.kind) ? ` ${paperworkLabel(type.kind)}.` : '';
+        await insertAssessmentNote(db, a, req.user.employeeemail, `Assessment corrected: ${changes}. Price and payment unchanged.${paperwork}`, req.params.id);
+        await logClientChange(db, {
+            clientId: a.clientid, changedBy: req.user.employeeemail, changeType: 'Assessment Updated',
+            oldValue: `${a.sessiontypename} with ${a.provider || 'no counselor'}`, newValue: `${type.name} with ${provider}`,
+            details: `Begun ${dateText(a.beganon)}.${paperwork}`,
+        });
+        // The BIP week counts from the last completed intake, so a completed one becoming (or no longer being) an intake recounts it
+        if (a.assessmentstatus === 'Completed' && type.kind !== a.kind && (type.kind === 'BIP Intake' || a.kind === 'BIP Intake')) {
+            await recountBipWeek(db, { clientId: a.clientid, changedBy: req.user.employeeemail, why: `${a.sessiontypename} begun ${dateText(a.beganon)} changed to ${type.name}.` });
+        }
+        await db.query('COMMIT');
+        await logAction(req.user.employeeemail, 'Assessment Updated', `${name} (Client ID ${a.clientid}), attendance ${req.params.id}: ${changes}`);
+        res.json({ success: true });
+    } catch (err) {
+        await db.query('ROLLBACK').catch(() => {});
+        res.status(500).json({ error: err.message });
+    } finally {
+        db.release();
+    }
+});
+
+// Moves a completed assessment back to In Progress (reason required, saved as a note). A reopened BIP intake or reinstate
+// no longer clears the client for BIP check-in until it is completed again.
+router.post('/api/assessments/:id/reopen', async (req, res) => {
+    const db = await pool.connect();
+    try {
+        await db.query('BEGIN');
+        const refuse = async (status, error) => { await db.query('ROLLBACK'); return res.status(status).json({ error }); };
+        const found = await assessmentFor(db, req.params.id, req.user, true);
+        if (found.error) return refuse(found.status, found.error);
+        const a = found.row;
+        const problem = reopenProblem({ status: a.assessmentstatus, reason: req.body.reason });
+        if (problem) return refuse(a.assessmentstatus !== 'Completed' ? 409 : 400, problem);
+        const already = await db.query(
+            `SELECT 1 FROM Attendance WHERE Client = $1 AND SessionTypeId = $2 AND AssessmentStatus = 'In Progress' AND AttendanceId <> $3 LIMIT 1`,
+            [a.clientid, a.sessiontypeid, req.params.id]
+        );
+        if (already.rows[0]) return refuse(409, `${a.lastname}, ${a.firstname} already has a ${a.sessiontypename} in progress. Work on that one instead.`);
+        const reason = String(req.body.reason).trim();
+        // Completing added " Completed." (and the paperwork line) to the attendance comments; completing again adds it back
+        await db.query(
+            `UPDATE Attendance SET AssessmentStatus = 'In Progress', CompletedOn = NULL, CompletedBy = NULL,
+                 Comments = regexp_replace(Comments, '\\s*Completed\\.( (Intake paperwork completed|BIP Reinstatement Contract signed)\\.)?\\s*$', '')
+             WHERE AttendanceId = $1`,
+            [req.params.id]
+        );
+        await insertAssessmentNote(db, a, req.user.employeeemail, `${a.sessiontypename} reopened: ${reason}`, req.params.id);
+        await logClientChange(db, {
+            clientId: a.clientid, changedBy: req.user.employeeemail, changeType: 'Assessment Reopened',
+            oldValue: 'Completed', newValue: 'In Progress', details: `${a.sessiontypename} begun ${dateText(a.beganon)}. ${reason}`,
+        });
+        if (a.kind === 'BIP Intake') {
+            await recountBipWeek(db, { clientId: a.clientid, changedBy: req.user.employeeemail, why: `${a.sessiontypename} begun ${dateText(a.beganon)} reopened.` });
+        }
+        await db.query('COMMIT');
+        await logAction(req.user.employeeemail, 'Assessment Reopened', `${a.sessiontypename} for ${a.lastname}, ${a.firstname} (Client ID ${a.clientid}), begun ${a.beganon}: ${reason}`);
         res.json({ success: true });
     } catch (err) {
         await db.query('ROLLBACK').catch(() => {});

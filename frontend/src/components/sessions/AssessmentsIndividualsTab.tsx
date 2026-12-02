@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, Hourglass, MessageSquare, PlayCircle, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, ClipboardList, Hourglass, MessageSquare, PlayCircle, Search, Trash2 } from 'lucide-react';
 import AssessmentCalendar from './AssessmentCalendar';
 import AssessmentBeginForm from './AssessmentBeginForm';
 import AssessmentWorkspace from './AssessmentWorkspace';
 import type { AssignGroupOption } from './AssignGroupPrompt';
 import { useEmployeeLabel } from '../../hooks/useEmployeeLabel';
 import {
-  deleteOpenIndividualSession, getAssessmentsInProgress, getClosedIndividualSessions, getOpenIndividualSessions, getSessionTypes,
+  CLOSED_ASSESSMENT_LIMIT, deleteOpenIndividualSession, getAssessmentsInProgress, getClosedIndividualSessions, getOpenIndividualSessions, getSessionTypes,
 } from '../../api';
 import type { AssessmentInProgress, ClosedIndividualSession, OpenIndividualSession, SessionType } from '../../api';
 import { todayLocal } from '../../hooks/useGroupCheckIn';
-import { ASSESSMENT_ADMIN_ROLES, LONG_OPEN_DAYS, daysOpenText } from '../../utils/assessmentWork';
+import { ASSESSMENT_ADMIN_ROLES, LONG_OPEN_DAYS, daysOpenText, groupCompletedAssessments, pageOf } from '../../utils/assessmentWork';
 import { askConfirm } from '../../utils/confirm';
 
 interface TabClient {
@@ -77,6 +77,14 @@ export default function AssessmentsIndividualsTab({ active, clients, groups, emp
   const [inProgress, setInProgress] = useState<AssessmentInProgress[]>([]);
   const [completed, setCompleted] = useState<ClosedIndividualSession[]>([]);
   const [listError, setListError] = useState('');
+  // Completed list: search text, which counselors are expanded or collapsed (once clicked), and each counselor's page
+  const [completedSearch, setCompletedSearch] = useState('');
+  // The search sent to the server (after typing pauses), and the one the list on screen came from
+  const [completedQuery, setCompletedQuery] = useState('');
+  const [loadedQuery, setLoadedQuery] = useState('');
+  const [completedError, setCompletedError] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [completedPage, setCompletedPage] = useState<Record<string, number>>({});
   // Waiting for Assessment list: one assessor's clients, or everyone's (''); remembered per browser
   const [waitingFor, setWaitingFor] = useState(() => {
     try { return localStorage.getItem('waitingForAssessor') || ''; } catch { return ''; }
@@ -85,27 +93,52 @@ export default function AssessmentsIndividualsTab({ active, clients, groups, emp
     try { localStorage.setItem('waitingForAssessor', waitingFor); } catch { /* storage unavailable */ }
   }, [waitingFor]);
 
-  const loadLists = useCallback(async () => {
+  const loadOpen = useCallback(async () => {
     try {
-      const [open, working, closed] = await Promise.all([
-        getOpenIndividualSessions(user.employeeemail), getAssessmentsInProgress(), getClosedIndividualSessions(user.employeeemail),
-      ]);
+      const [open, working] = await Promise.all([getOpenIndividualSessions(user.employeeemail), getAssessmentsInProgress()]);
       setScheduled(open.filter(o => o.category === 'Assessment'));
       setInProgress(working);
-      setCompleted(closed.filter(c => c.category === 'Assessment'));
       setListError('');
     } catch (err) {
       setListError(errorMessage(err, 'Failed to load assessments.'));
     }
   }, [user.employeeemail]);
 
+  // The search runs on the server over every completed assessment, a moment after typing stops
+  useEffect(() => {
+    const t = setTimeout(() => setCompletedQuery(completedSearch.trim()), 300);
+    return () => clearTimeout(t);
+  }, [completedSearch]);
+  // Only the latest request's answer is shown, in case an earlier, slower search comes back after it
+  const completedRequest = useRef(0);
+  const loadCompleted = useCallback(async () => {
+    const request = ++completedRequest.current;
+    try {
+      const rows = await getClosedIndividualSessions(user.employeeemail, 'Assessment', completedQuery);
+      if (request !== completedRequest.current) return;
+      setCompleted(rows);
+      setLoadedQuery(completedQuery);
+      setCompletedError('');
+    } catch (err) {
+      if (request === completedRequest.current) setCompletedError(errorMessage(err, 'Failed to load the completed assessments.'));
+    }
+  }, [user.employeeemail, completedQuery]);
+
+  const loadLists = useCallback(() => { loadOpen(); loadCompleted(); }, [loadOpen, loadCompleted]);
+
   useEffect(() => {
     if (!active) return;
     getSessionTypes().then(setSessionTypes).catch(err => setListError(err.message || 'Failed to load the price list.'));
-    // loadLists only sets state after its requests finish
+    // loadOpen only sets state after its requests finish
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadLists();
-  }, [active, loadLists]);
+    loadOpen();
+  }, [active, loadOpen]);
+  useEffect(() => {
+    if (!active) return;
+    // loadCompleted only sets state after its request finishes
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCompleted();
+  }, [active, loadCompleted]);
 
   // Only active counselors can be an assessment's counselor
   const counselors = Array.from(new Set(employees
@@ -136,6 +169,11 @@ export default function AssessmentsIndividualsTab({ active, clients, groups, emp
   const longOpen = inProgress.filter(a => Number(a.daysopen) > LONG_OPEN_DAYS).length;
   const tabLabel = (t: PanelTab) => t === 'scheduled' ? `Scheduled${scheduled.length ? ` (${scheduled.length})` : ''}`
     : t === 'progress' ? `In Progress${inProgress.length ? ` (${inProgress.length})` : ''}` : 'Completed';
+  const completedGroups = groupCompletedAssessments(completed);
+  const searching = completedSearch.trim() !== loadedQuery;
+  // Collapsed to start with, unless there's only one counselor or it's a search; a click on a counselor then decides
+  const isExpanded = (counselor: string) => expanded[counselor] ?? (completedGroups.length === 1 || !!loadedQuery);
+  const searchCompleted = (text: string) => { setCompletedSearch(text); setExpanded({}); setCompletedPage({}); };
   const empty = (text: string) => <p className="text-sm text-slate-500 bg-slate-950 border border-dashed border-slate-700 rounded-lg p-4 text-center">{text}</p>;
 
   return (
@@ -180,7 +218,10 @@ export default function AssessmentsIndividualsTab({ active, clients, groups, emp
             user={user}
             clients={clients}
             groups={groups}
+            sessionTypes={sessionTypes}
+            counselors={counselors}
             onBack={() => setView({ kind: 'calendar' })}
+            onReopened={() => setPanelTab('progress')}
             onOpenClient={onOpenClient}
             onChanged={loadLists}
             onClientChanged={onSaved}
@@ -260,24 +301,76 @@ export default function AssessmentsIndividualsTab({ active, clients, groups, emp
           </>
         ) : (
           <>
-            <p className="text-xs text-slate-400 leading-relaxed mb-3">{user.role === 'Business Administrator' ? 'Recently completed assessments.' : 'Recently completed assessments you began, completed, or were the counselor on.'}</p>
-            {completed.length === 0 ? empty('No completed assessments.') : (
-              <ul className="space-y-2 max-h-[32rem] overflow-y-auto pr-1">
-                {completed.map(c => (
-                  <li key={c.attendanceid}>
-                    <button type="button" onClick={() => setView({ kind: 'work', attendanceId: c.attendanceid })} className={`w-full text-left bg-slate-950 border rounded-lg p-3 hover:border-slate-600 transition ${selectedWork === c.attendanceid ? 'border-blue-500/60' : 'border-slate-800'}`}>
-                      <p className="text-sm font-semibold text-white truncate">{c.lastname}, {c.firstname}</p>
-                      <p className="text-xs text-slate-300 truncate">{c.sessiontypename || 'Assessment'}{c.provider ? ` · ${c.provider}` : ''}{c.fundedby ? ` · ${c.fundedby}` : ''}</p>
-                      <p className="text-[0.6875rem] text-slate-500">
-                        Begun {formatDay(c.sessiondate)}
-                        {c.closedon ? ` · completed ${new Date(c.closedon).toLocaleDateString()}` : ''}
-                        {c.closedby ? ` by ${employeeLabel(c.closedby)}` : ''}
-                        {c.notecount ? ` · ${c.notecount} note${c.notecount === 1 ? '' : 's'}` : ''}
-                      </p>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <p className="text-xs text-slate-400 leading-relaxed mb-3">{user.role === 'Business Administrator' ? 'Completed assessments by counselor, newest first. Open one to add notes, correct it, or reopen it.' : 'Completed assessments you began, completed, or were the counselor on. Open one to add notes, correct it, or reopen it.'}</p>
+            <div className="relative mb-3">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+              <label htmlFor="completed-search" className="sr-only">Search completed assessments</label>
+              <input
+                id="completed-search"
+                type="search"
+                value={completedSearch}
+                onChange={e => searchCompleted(e.target.value)}
+                placeholder="Search name, ID #, type, counselor, date"
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg py-2 pl-8 pr-2 text-white text-sm"
+              />
+            </div>
+            {completedError ? (
+              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{completedError}</p>
+            ) : completed.length === 0 ? empty(searching ? 'Searching…' : loadedQuery ? 'No completed assessments match the search.' : 'No completed assessments.') : (
+              <div className={`space-y-2 max-h-[40rem] overflow-y-auto pr-1 ${searching ? 'opacity-60' : ''}`}>
+                <p className="text-[0.6875rem] text-slate-500">
+                  {searching ? 'Searching…'
+                    : completed.length >= CLOSED_ASSESSMENT_LIMIT
+                      ? (loadedQuery ? `The first ${CLOSED_ASSESSMENT_LIMIT} matches. Add more to the search to narrow it.` : `The most recent ${CLOSED_ASSESSMENT_LIMIT}. Search to find older ones.`)
+                      : loadedQuery ? `${completed.length} match${completed.length === 1 ? '' : 'es'}` : `${completed.length} completed`}
+                </p>
+                {completedGroups.map(g => {
+                  const open = isExpanded(g.counselor);
+                  const pg = pageOf(g.rows, completedPage[g.counselor] ?? 0);
+                  const turn = (p: number) => setCompletedPage(prev => ({ ...prev, [g.counselor]: p }));
+                  return (
+                    <section key={g.counselor} className="border border-slate-800 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(prev => ({ ...prev, [g.counselor]: !open }))}
+                        aria-expanded={open}
+                        className="w-full flex items-center gap-1.5 px-2.5 py-2 text-left text-sm font-semibold text-slate-200 hover:bg-slate-800/50 rounded-lg"
+                      >
+                        {open ? <ChevronDown size={14} className="text-slate-400 shrink-0" /> : <ChevronRight size={14} className="text-slate-400 shrink-0" />}
+                        <span className="truncate">{g.counselor}</span>
+                        <span className="ml-auto shrink-0 text-[0.6875rem] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">{g.rows.length}</span>
+                      </button>
+                      {open && (
+                        <div className="px-2 pb-2 space-y-2">
+                          <ul className="space-y-2">
+                            {pg.rows.map(c => (
+                              <li key={c.attendanceid}>
+                                <button type="button" onClick={() => setView({ kind: 'work', attendanceId: c.attendanceid })} className={`w-full text-left bg-slate-950 border rounded-lg p-3 hover:border-slate-600 transition ${selectedWork === c.attendanceid ? 'border-blue-500/60' : 'border-slate-800'}`}>
+                                  <p className="text-sm font-semibold text-white truncate">{c.lastname}, {c.firstname}</p>
+                                  <p className="text-xs text-slate-300 truncate">{c.sessiontypename || 'Assessment'}{c.fundedby ? ` · ${c.fundedby}` : ''}</p>
+                                  <p className="text-[0.6875rem] text-slate-500">
+                                    Begun {formatDay(c.sessiondate)}
+                                    {c.closedon ? ` · completed ${new Date(c.closedon).toLocaleDateString()}` : ''}
+                                    {c.closedby ? ` by ${employeeLabel(c.closedby)}` : ''}
+                                    {c.notecount ? ` · ${c.notecount} note${c.notecount === 1 ? '' : 's'}` : ''}
+                                  </p>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          {pg.pages > 1 && (
+                            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                              <button type="button" onClick={() => turn(pg.page - 1)} disabled={pg.page === 0} className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold">Previous</button>
+                              <span>Page {pg.page + 1} of {pg.pages}</span>
+                              <button type="button" onClick={() => turn(pg.page + 1)} disabled={pg.page >= pg.pages - 1} className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold">Next</button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             )}
           </>
         )}

@@ -36,3 +36,37 @@ export const paperworkLabel = (kind?: string | null) => (kind === 'BIP Reinstate
 
 // "Begun today", "Open 1 day", "Open 12 days"
 export const daysOpenText = (days: number) => (days <= 0 ? 'Begun today' : days === 1 ? 'Open 1 day' : `Open ${days} days`);
+
+// A note on an assessment can be changed by its author or an administrator (mirrors the server)
+export const editsAssessmentNote = (viewer: { role?: string; employeeemail?: string } | null | undefined, noteAuthor?: string | null) =>
+  !!viewer && (ASSESSMENT_ADMIN_ROLES.includes(viewer.role || '') || sameName(viewer.employeeemail, noteAuthor));
+
+// The Completed list: a page holds this many assessments per counselor
+export const COMPLETED_PAGE_SIZE = 20;
+export const NO_COUNSELOR = 'No counselor';
+
+interface CompletedRow {
+  sessiondate: string;
+  provider: string | null;
+  closedon: string | null;
+}
+
+// Completed assessments grouped by counselor A–Z (no counselor last), newest first within each counselor. The search
+// is done by the server (GET /api/individual-sessions/closed?q=), across the whole history.
+export const groupCompletedAssessments = <T extends CompletedRow>(rows: T[]) => {
+  const groups = new Map<string, T[]>();
+  for (const r of rows) {
+    const name = String(r.provider || '').trim() || NO_COUNSELOR;
+    groups.set(name, [...(groups.get(name) || []), r]);
+  }
+  const newest = (r: T) => `${r.sessiondate}|${r.closedon || ''}`;
+  return Array.from(groups, ([counselor, list]) => ({ counselor, rows: list.sort((a, b) => newest(b).localeCompare(newest(a))) }))
+    .sort((a, b) => (a.counselor === NO_COUNSELOR ? 1 : b.counselor === NO_COUNSELOR ? -1 : a.counselor.localeCompare(b.counselor)));
+};
+
+// One page of a list (pages count from 0; a page past the end shows the last one)
+export const pageOf = <T>(rows: T[], page: number, size = COMPLETED_PAGE_SIZE) => {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  return { rows: rows.slice(p * size, (p + 1) * size), page: p, pages };
+};

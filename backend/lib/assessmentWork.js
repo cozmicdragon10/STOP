@@ -74,7 +74,30 @@ const noteProblem = (text) => {
     return null;
 };
 
+// A note on an assessment can be changed by its author or an administrator (who also has to work on the assessment)
+const editsAssessmentNote = (viewer, noteAuthor) =>
+    !!viewer && (ASSESSMENT_ADMIN_ROLES.includes(viewer.role) || sameName(viewer.employeeemail, noteAuthor));
+
+// Why the counselor or type can't be changed to these, or null. A completed assessment changed to a BIP intake or
+// reinstate of another kind needs that kind's paperwork checked off, since completing it is what clears BIP check-in.
+const changeDetailsProblem = ({ status, oldKind, newKind, paperworkCompleted, provider }) => {
+    if (!String(provider || '').trim()) return 'Choose the counselor.';
+    if (status === 'Completed' && newKind !== oldKind && PAPERWORK_KINDS.includes(newKind) && paperworkCompleted !== true) {
+        return `Check off: ${paperworkLabel(newKind)}.`;
+    }
+    return null;
+};
+
+// Why a completed assessment can't be reopened, or null
+const reopenProblem = ({ status, reason }) => {
+    if (status !== 'Completed') return 'This assessment is not completed.';
+    if (!String(reason || '').trim()) return 'Enter why the assessment is being reopened.';
+    if (String(reason).trim().length > NOTE_MAX) return `Notes can be up to ${NOTE_MAX} characters.`;
+    return null;
+};
+
 module.exports = {
     ASSESSMENT_ADMIN_ROLES, ASSESSMENT_WORK_ROLES, PAPERWORK_KINDS, NOTE_MAX, FUNDING_SOURCES, FUNDING_ROLE,
     worksOnAssessment, amountDueToBegin, beginPaymentProblem, fundingProblem, paperworkLabel, completeProblem, noteProblem,
+    editsAssessmentNote, changeDetailsProblem, reopenProblem,
 };
