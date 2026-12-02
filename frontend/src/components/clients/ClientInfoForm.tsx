@@ -8,7 +8,7 @@ import AgentPicker from '../agents/AgentPicker';
 import { todayLocal } from '../../hooks/useGroupCheckIn';
 import {
   BUS_PASS_MAX, CHAPERON_PHASES, CLIENT_FIELD_OPTIONS, EDITABLE_PROGRAM_STATUSES, FEDERAL_PROGRAM_TYPES, GROUP_TYPES_BY_PROGRAM, POLY_PROGRAM_TYPES, PRETRIAL_PROGRAM_TYPES, SO_ATTENDANCE_LIMIT_MONTHS, SO_PROGRAM_TYPES,
-  STATE_FEE_PROGRAM_TYPES, copayFieldsFor, copayText, formatPhase, isAttendanceOverdue, isIndividualGroup, isWholeNumber, idText, ID_TYPES, REFERRAL_TYPES, referredByText } from '../../utils/clients';
+  STATE_FEE_PROGRAM_TYPES, copayFieldsFor, copayText, formatPhase, phaseLabel, isAttendanceOverdue, isIndividualGroup, isWholeNumber, idText, ID_TYPES, REFERRAL_TYPES, referredByText } from '../../utils/clients';
 import { SO_PHASES, SO_TREATMENT_FEES, standardTreatmentFee } from '../../utils/soPhases';
 import { balanceColor, formatBalanceLabeled, toDisplayBalance } from '../../utils/balance';
 import { ageFromBirthDate, toLocalDay } from '../../utils/dates';
@@ -295,7 +295,7 @@ export default function ClientInfoForm({ client, discharged, groups, directoryAg
                 <p
                   className={field === 'lastdateattended' && isAttendanceOverdue(client) ? 'text-red-400 font-semibold' : 'text-white font-medium'}
                   title={field === 'lastdateattended' && isAttendanceOverdue(client)
-                    ? `Overdue: more than ${SO_ATTENDANCE_LIMIT_MONTHS[client.phase]} month${SO_ATTENDANCE_LIMIT_MONTHS[client.phase] === 1 ? '' : 's'} since last attended for ${client.phase}`
+                    ? `Overdue: more than ${SO_ATTENDANCE_LIMIT_MONTHS[client.phase]} month${SO_ATTENDANCE_LIMIT_MONTHS[client.phase] === 1 ? '' : 's'} since last attended for ${phaseLabel(client.phase)}`
                     : undefined}
                 >
                   {field === 'dateofbirth'
@@ -422,7 +422,7 @@ export default function ClientInfoForm({ client, discharged, groups, directoryAg
                 className={inputClass}
               >
                 <option value="">-- Select phase --</option>
-                {SO_PHASES.map(p => <option key={p} value={p}>{p}</option>)}
+                {SO_PHASES.map(p => <option key={p} value={p}>{phaseLabel(p)}</option>)}
                 {form.phase && !SO_PHASES.includes(form.phase) && (
                   <option value={form.phase}>{form.phase} (current)</option>
                 )}

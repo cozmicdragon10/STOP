@@ -12,7 +12,7 @@ import type { ChipFilter } from '../FilterChips';
 import ColumnPicker from '../ColumnPicker';
 import { useColumnLayout } from '../../hooks/useColumnLayout';
 import {
-  PROGRAM_STATUSES, EDITABLE_PROGRAM_STATUSES, PRETRIAL_PROGRAM_TYPES, SO_PROGRAM_TYPES, STATE_FEE_PROGRAM_TYPES, isWholeNumber, formatPhase,
+  PROGRAM_STATUSES, EDITABLE_PROGRAM_STATUSES, PRETRIAL_PROGRAM_TYPES, SO_PROGRAM_TYPES, STATE_FEE_PROGRAM_TYPES, isWholeNumber, formatPhase, phaseLabel,
   DEFAULT_CLIENT_FILTERS, SO_ATTENDANCE_LIMIT_MONTHS, isAttendanceOverdue, isIndividualGroup, GROUP_TYPES_BY_PROGRAM, idText, ID_TYPES, REFERRAL_TYPES } from '../../utils/clients';
 import type { ClientFilters } from '../../utils/clients';
 import type { ClientOwnership } from '../../utils/counselor';
@@ -146,7 +146,7 @@ const ROSTER_CELLS: Record<SortKey, (c: any) => ReactNode> = {
   lastattended: c => (
     <td
       className={`p-3 text-xs ${isAttendanceOverdue(c) ? 'text-red-400 font-semibold' : 'text-slate-400'}`}
-      title={isAttendanceOverdue(c) ? `Overdue: more than ${SO_ATTENDANCE_LIMIT_MONTHS[c.phase]} month${SO_ATTENDANCE_LIMIT_MONTHS[c.phase] === 1 ? '' : 's'} since last attended for ${c.phase}` : undefined}
+      title={isAttendanceOverdue(c) ? `Overdue: more than ${SO_ATTENDANCE_LIMIT_MONTHS[c.phase]} month${SO_ATTENDANCE_LIMIT_MONTHS[c.phase] === 1 ? '' : 's'} since last attended for ${phaseLabel(c.phase)}` : undefined}
     >
       {c.lastattended ? new Date(c.lastattended).toLocaleDateString() : 'Never'}
     </td>
@@ -330,7 +330,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
     multiFilter('status', 'Status'),
     multiFilter('programtype', 'Program'),
     // BIP clients store a week number as their phase
-    multiFilter('phase', 'Phase', phase => (isWholeNumber(phase) ? `Week ${phase} (BIP)` : phase)),
+    multiFilter('phase', 'Phase', phase => (isWholeNumber(phase) ? `Week ${phase} (BIP)` : phaseLabel(phase))),
     multiFilter('currentgroup', 'Group'),
     // Active clients in a program with groups who have neither a regular nor an individual group: those someone needs
     // to place, or those waiting for an assessment first (Home page counts open these)
@@ -498,7 +498,7 @@ export default function ClientRoster({ clients, activeGroups, directoryAgents, u
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Phase</label>
                 <select value={newClient.phase} disabled className="w-full bg-slate-900 border border-slate-700 rounded p-2 text-white text-sm opacity-60 cursor-not-allowed">
-                  {SO_PHASES.map(p => <option key={p} value={p}>{p}</option>)}
+                  {SO_PHASES.map(p => <option key={p} value={p}>{phaseLabel(p)}</option>)}
                 </select>
               </div>
             )}

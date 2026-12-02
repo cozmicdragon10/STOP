@@ -202,3 +202,10 @@ test('assessment rules match: who works on one, what is due to begin, the paperw
         }
     }
 });
+
+// SO phase names shown on screens, in reports and in the monthly PO report (lib/phases.js)
+test('SO phase display names match', async () => {
+    const { SO_PHASE_LABELS: browser } = await frontend('clients.ts');
+    const { SO_PHASE_LABELS } = require('../lib/phases');
+    assert.deepEqual(SO_PHASE_LABELS, browser);
+});

@@ -414,7 +414,7 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
                           : 'No fee or payment was recorded, so the balance does not change.'}
                         {/* Attendance rows keep the column's quoted name, "Group" */}
                         {att.Group ? ' The closed group and the Group Income Report are updated too.' : ''}
-                        {att.Group && Number(att.groupfee || 0) > 0 ? ' If it paid the treatment fee for the month (or the quarter / 6 months for Phase 3 and 4) and an uncharged group check-in in that period is left, the fee moves to the earliest one.' : ''}
+                        {att.Group && Number(att.groupfee || 0) > 0 ? ' If it paid the treatment fee for the month (or the quarter / 6 months for Quarterly and Semi Annual clients) and an uncharged group check-in in that period is left, the fee moves to the earliest one.' : ''}
                         {att.polyvoucherawarded ? ' The poly fee voucher it earned is removed unless the client attended again later that month.' : ''}
                         {' Last Date Attended becomes the most recent Group, Individual, or Assessment check-in left.'}
                       </p>

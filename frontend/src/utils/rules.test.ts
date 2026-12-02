@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowsByAppointment, clientFitsGroup, formatPhase, isAttendanceOverdue, isPolyGroup } from './clients';
+import { allowsByAppointment, clientFitsGroup, formatPhase, isAttendanceOverdue, isPolyGroup, phaseLabel } from './clients';
 import { caseNoteLabel, parseGroupCallInNote } from './notes';
 import { currentReportFor, reportTabsFor } from './reports';
 import { SCHEDULE_TIMES, formatSchedule, isByAppointment, parseSchedule } from './schedule';
@@ -45,7 +45,15 @@ describe('client rules', () => {
 
   it('shows a BIP week number as a week', () => {
     expect(formatPhase('BIP', '3')).toBe('Week 3');
-    expect(formatPhase('State SO', 'Phase 1 - Weekly')).toBe('Phase 1 - Weekly');
+    expect(formatPhase('State SO', 'Phase 1 - Weekly')).toBe('Weekly');
+    expect(formatPhase('Chaperon', 'Federal Chaperon')).toBe('Federal Chaperon');
+  });
+
+  it('shows SO phases by how often the client comes, keeping the saved value', () => {
+    expect(['Phase 1 - Weekly', 'Phase 2 - Monthly', 'Phase 3 - Quarterly', 'Phase 4 - Semi Anual'].map(phaseLabel))
+      .toEqual(['Weekly', 'Monthly', 'Quarterly', 'Semi Annual']);
+    expect(phaseLabel('Chaperon')).toBe('Chaperon');
+    expect(phaseLabel('12')).toBe('12');
   });
 
   it('flags SO clients past their phase attendance limit', () => {

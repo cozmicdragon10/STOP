@@ -2,6 +2,7 @@ import { Lock, Save, Search, Trash2, UserRound } from 'lucide-react';
 import type { ClientRecord, GroupRecord, GroupCheckInState } from '../../hooks/useGroupCheckIn';
 import { formatBalanceLabeled } from '../../utils/balance';
 import { SO_PHASES, SO_TREATMENT_FEES } from '../../utils/soPhases';
+import { phaseLabel } from '../../utils/clients';
 import { bipCheckInBlockLabel, bipCheckInBlockMessage } from '../../utils/bip';
 import { drugTestedOn, outOfUnits, unitCodeFor, unitCodeLabel, unitsLeft } from '../../utils/federalUnits';
 import { todayLocal } from '../../hooks/useGroupCheckIn';
@@ -137,7 +138,7 @@ export default function CheckInStep({ group, wf, onOpenSearch, onOpenClient }: P
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
             {SO_PHASES.map(phase => (
               <li key={phase} className="flex justify-between gap-4 text-slate-300">
-                <span>{phase}</span>
+                <span>{phaseLabel(phase)}</span>
                 <span className="font-semibold text-white">${SO_TREATMENT_FEES[phase].toFixed(2)}</span>
               </li>
             ))}

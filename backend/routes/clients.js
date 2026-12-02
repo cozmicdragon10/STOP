@@ -1,3 +1,4 @@
+const { phaseLabel } = require('../lib/phases');
 const express = require('express');
 const { effectiveRole } = require('../lib/roles');
 const { todayLocal } = require('../lib/dates');
@@ -1116,7 +1117,7 @@ const updateClientInfo = async (req, res) => {
                 await logClientChange(db, {
                     clientId: id, changedBy: updatedBy, changeType: 'Poly Fee Vouchers',
                     oldValue: String(vouchersBefore), newValue: String(vouchersAfter),
-                    details: `Phase changed to ${updated.rows[0].phase}: poly fee vouchers trimmed to its full set of ${fullSet}.`,
+                    details: `Phase changed to ${phaseLabel(updated.rows[0].phase)}: poly fee vouchers trimmed to its full set of ${fullSet}.`,
                 });
             }
             const tracked = [

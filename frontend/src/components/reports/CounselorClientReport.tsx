@@ -4,7 +4,7 @@ import { SO_PHASES } from '../../utils/soPhases';
 import { balanceColor, formatBalanceLabeled, toDisplayBalance } from '../../utils/balance';
 import { escapeHtml } from '../../utils/receipt';
 import { useClientsByStatus } from '../../hooks/useClientsByStatus';
-import { idText } from '../../utils/clients';
+import { idText, phaseLabel as soPhaseLabel } from '../../utils/clients';
 import { useTableSort } from '../../hooks/useTableSort';
 import { phaseValue, sortRows, timeValue } from '../../utils/tableSort';
 import type { SortValue } from '../../utils/tableSort';
@@ -70,10 +70,10 @@ const phaseBucket = (c: ReportClient) => {
   return SO_PHASES.includes(phase) ? phase : NO_PHASE;
 };
 
-const phaseLabel = (c: ReportClient) => {
+const clientPhaseLabel = (c: ReportClient) => {
   const phase = String(c.phase ?? '').trim();
   if (isBip(c)) return /^\d+$/.test(phase) ? `Week ${phase}` : '—';
-  return phase || '—';
+  return phase ? soPhaseLabel(phase) : '—';
 };
 
 const countBy = (list: ReportClient[], keys: string[]) => {
@@ -202,7 +202,7 @@ export default function CounselorClientReport({ clients, groups, statuses, onOpe
       ].map(n => `<td class="r">${n}</td>`).join('');
     };
     const phaseHeads = [
-      ...(showSo ? SO_PHASES.map(p => p.replace(' - ', ' ')) : []),
+      ...(showSo ? SO_PHASES.map(p => soPhaseLabel(p)) : []),
       ...(showBip ? BIP_WEEK_BANDS.map(b => `BIP ${b.label}`) : []),
     ].map(h => `<th class="r">${escapeHtml(h)}</th>`).join('');
     const both = !program;
@@ -212,7 +212,7 @@ export default function CounselorClientReport({ clients, groups, statuses, onOpe
         <h3>${escapeHtml(group.groupname)} <span>${escapeHtml(group.programtype || '')}${group.schedule ? ` · ${escapeHtml(group.schedule)}` : ''}${group.location ? ` · ${escapeHtml(group.location)}` : ''} · ${members.length} clients</span></h3>
         ${members.length ? `<table><thead><tr><th>Client</th><th>ID #</th><th>Program</th><th>Phase</th><th>Status</th><th>Last Attended</th><th class="r">Balance</th></tr></thead><tbody>
           ${members.map(m => `<tr><td>${escapeHtml(`${m.lastname}, ${m.firstname}`)}</td><td>${escapeHtml(idText(m))}</td><td>${escapeHtml(m.programtype || '')}</td>
-            <td>${escapeHtml(phaseLabel(m))}</td><td>${escapeHtml(m.programstatus || '')}</td><td>${formatDay(m.lastattended ?? m.lastdateattended)}</td><td class="r">${escapeHtml(formatBalanceLabeled(m.accountbalance))}</td></tr>`).join('')}
+            <td>${escapeHtml(clientPhaseLabel(m))}</td><td>${escapeHtml(m.programstatus || '')}</td><td>${formatDay(m.lastattended ?? m.lastdateattended)}</td><td class="r">${escapeHtml(formatBalanceLabeled(m.accountbalance))}</td></tr>`).join('')}
         </tbody></table>` : '<p class="none">No clients.</p>'}
       `).join('')}
     `).join('');
@@ -327,7 +327,7 @@ export default function CounselorClientReport({ clients, groups, statuses, onOpe
                 <SortableTh k="clients" table={counselorSort} className="p-3 text-right">Clients</SortableTh>
                 {!program && <SortableTh k="so" table={counselorSort} className="p-3 text-right">SO</SortableTh>}
                 {!program && <SortableTh k="bip" table={counselorSort} className="p-3 text-right">BIP</SortableTh>}
-                {showSo && SO_PHASES.map(p => <SortableTh key={p} k={`phase:${p}`} table={counselorSort} className="p-3 text-right whitespace-nowrap">{p.replace(' - ', ' ')}</SortableTh>)}
+                {showSo && SO_PHASES.map(p => <SortableTh key={p} k={`phase:${p}`} table={counselorSort} className="p-3 text-right whitespace-nowrap">{soPhaseLabel(p)}</SortableTh>)}
                 {program === 'BIP' && BIP_WEEK_BANDS.map(b => <SortableTh key={b.label} k={`phase:${b.label}`} table={counselorSort} className="p-3 text-right whitespace-nowrap">{b.label}</SortableTh>)}
                 {showBip && <SortableTh k="avgWeek" table={counselorSort} className="p-3 text-right whitespace-nowrap">BIP Avg Week</SortableTh>}
               </tr>
@@ -420,7 +420,7 @@ export default function CounselorClientReport({ clients, groups, statuses, onOpe
                                     <td className="py-1.5 pr-3 text-white font-medium">{m.lastname}, {m.firstname}</td>
                                     <td className="py-1.5 pr-3 text-slate-400 font-mono">{idText(m) || '—'}</td>
                                     <td className="py-1.5 pr-3 text-slate-300">{m.programtype || '—'}</td>
-                                    <td className="py-1.5 pr-3 text-slate-300">{phaseLabel(m)}</td>
+                                    <td className="py-1.5 pr-3 text-slate-300">{clientPhaseLabel(m)}</td>
                                     <td className="py-1.5 pr-3 text-slate-300">{m.programstatus || '—'}</td>
                                     <td className="py-1.5 pr-3 text-slate-400">{formatDay(m.lastattended ?? m.lastdateattended)}</td>
                                     <td className={`py-1.5 text-right ${balanceColor(m.accountbalance)}`}>{formatBalanceLabeled(m.accountbalance)}</td>

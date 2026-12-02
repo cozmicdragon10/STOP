@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getClientChangeLog } from '../../api';
 import type { ClientChange } from '../../api';
-import { CHANGE_LOG_TYPES, changeLogFilters } from '../../utils/clients';
+import { CHANGE_LOG_TYPES, changeLogFilters, phaseLabel } from '../../utils/clients';
 import { formatLogMonthDay, formatLogTime, formatLogYear } from '../../utils/dates';
 import { useEmployeeLabel } from '../../hooks/useEmployeeLabel';
 
@@ -11,6 +11,8 @@ interface Props {
 }
 
 const labelFor = (type: string) => CHANGE_LOG_TYPES.find(t => t.type === type)?.label || type;
+// Phase changes are saved as 'Phase 1 - Weekly' and so on; show them the way the rest of the screens do ('Weekly')
+const shownValue = (type: string, value: string) => (type === 'Phase' ? phaseLabel(value) : value);
 
 // The Change Log tab of a client's account (Business Administrators only; the server checks the role). Loaded each
 // time it is shown, so it includes changes made since the account was opened.
@@ -76,8 +78,8 @@ export default function ClientChangeLog({ clientId, userEmail }: Props) {
             <span className="text-xs text-blue-400 font-semibold">{labelFor(c.changetype)}</span>
             {(c.oldvalue || c.newvalue) && (
               <p className="text-slate-200">
-                {c.oldvalue && <><span className="text-slate-400 line-through">{c.oldvalue}</span><span className="text-slate-500"> → </span></>}
-                <span className="font-semibold text-white">{c.newvalue}</span>
+                {c.oldvalue && <><span className="text-slate-400 line-through">{shownValue(c.changetype, c.oldvalue)}</span><span className="text-slate-500"> → </span></>}
+                <span className="font-semibold text-white">{c.newvalue && shownValue(c.changetype, c.newvalue)}</span>
               </p>
             )}
             {c.details && <p className="text-xs text-slate-400">{c.details}</p>}

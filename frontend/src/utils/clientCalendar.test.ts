@@ -134,7 +134,7 @@ describe('groupCheckInDays', () => {
 
 describe('phaseAttendanceNote', () => {
   it('explains that Phase 2/3/4 clients come less often than weekly', () => {
-    expect(phaseAttendanceNote('Phase 2 - Monthly')).toBe('Phase 2 - Monthly: comes to one of these group meetings once a month.');
+    expect(phaseAttendanceNote('Phase 2 - Monthly')).toBe('Monthly: comes to one of these group meetings once a month.');
     expect(phaseAttendanceNote('Phase 1 - Weekly')).toBe('');
     expect(phaseAttendanceNote(null)).toBe('');
   });

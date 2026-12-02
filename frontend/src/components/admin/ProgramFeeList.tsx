@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { getProgramFees, saveProgramFee } from '../../api';
 import type { ProgramFee } from '../../api';
 import { applyProgramFees } from '../../utils/soPhases';
+import { phaseLabel } from '../../utils/clients';
+
+// The price list's names are saved with the phase ('State SO Phase 1 - Weekly'); show the phase the way other screens do
+const feeName = (f: { label: string; feekey: string }) => f.label.replace(f.feekey, phaseLabel(f.feekey));
 
 interface Props {
   userEmail: string;
@@ -42,7 +46,7 @@ export default function ProgramFeeList({ userEmail, canEdit, onSuccess }: Props)
       setFees(prev => prev.map(f => (f.feekey === fee.feekey ? fee : f)));
       // New clients and phase changes on this screen pick up the new price right away
       applyProgramFees([fee]);
-      onSuccess(`${fee.label} price saved: $${Number(fee.fee).toFixed(2)}.`
+      onSuccess(`${feeName(fee)} price saved: $${Number(fee.fee).toFixed(2)}.`
         + (editing.applyToClients ? ` ${clientsUpdated} client${clientsUpdated === 1 ? '' : 's'} moved to the new price.` : ''));
       setEditing(null);
     } catch (err: unknown) {
@@ -71,7 +75,7 @@ export default function ProgramFeeList({ userEmail, canEdit, onSuccess }: Props)
           return (
             <div key={f.feekey} className={`bg-slate-950 border p-3 rounded text-xs space-y-2 ${isEditing ? 'border-blue-500' : 'border-slate-800'}`}>
               <div className="flex justify-between items-center gap-3">
-                <p className="font-semibold text-white truncate">{f.label}</p>
+                <p className="font-semibold text-white truncate">{feeName(f)}</p>
                 {!isEditing && (
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-emerald-400 font-semibold">${Number(f.fee).toFixed(2)}</span>
@@ -85,12 +89,12 @@ export default function ProgramFeeList({ userEmail, canEdit, onSuccess }: Props)
                 <>
                   <div className="relative w-32">
                     <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs">$</span>
-                    <input type="number" step="0.01" min="0" value={editing.fee} onKeyDown={blockMinus} onChange={e => setEditing({ ...editing, fee: e.target.value.replace(/-/g, '') })} className={`${input} w-full pl-6`} aria-label={`${f.label} price`} />
+                    <input type="number" step="0.01" min="0" value={editing.fee} onKeyDown={blockMinus} onChange={e => setEditing({ ...editing, fee: e.target.value.replace(/-/g, '') })} className={`${input} w-full pl-6`} aria-label={`${feeName(f)} price`} />
                   </div>
                   <label className="flex items-start gap-2 text-slate-300">
                     <input type="checkbox" checked={editing.applyToClients} onChange={e => setEditing({ ...editing, applyToClients: e.target.checked })} className="accent-blue-500 mt-0.5" />
                     <span>
-                      Also change current {f.feekey === 'BIP' ? 'BIP clients' : `State SO and Voluntary SO clients in ${f.feekey}`} who
+                      Also change current {f.feekey === 'BIP' ? 'BIP clients' : `State SO and Voluntary SO clients in ${phaseLabel(f.feekey)}`} who
                       pay the old price (${Number(f.fee).toFixed(2)}). Clients with a different fee aren't changed.
                     </span>
                   </label>

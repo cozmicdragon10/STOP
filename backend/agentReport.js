@@ -1,5 +1,6 @@
 // The monthly supervising agent (PO) report: one PDF per client, and an unsent Outlook draft (.eml) per agent with
 // that agent's client PDFs attached. Nothing here sends email; the draft opens in Outlook and someone presses Send.
+const { phaseLabel } = require('./lib/phases');
 const crypto = require('crypto');
 const { idText } = require('./lib/clientId');
 const { withCredentials } = require('./lib/credentials');
@@ -38,7 +39,7 @@ const staffTitle = (client) => (DRUG_TEST_PROGRAM_TYPES.includes(client.programt
 const phaseText = (client) => {
     const phase = String(client.phase ?? '').trim();
     if (!phase) return '';
-    return client.programtype === 'BIP' && /^\d+$/.test(phase) ? `Week ${phase}` : phase;
+    return client.programtype === 'BIP' && /^\d+$/.test(phase) ? `Week ${phase}` : phaseLabel(phase);
 };
 
 // '14:30' -> '2:30 PM'

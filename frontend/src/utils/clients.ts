@@ -112,8 +112,17 @@ export const CHAPERON_PHASES = ['Chaperon', 'Federal Chaperon'];
 export const STATE_FEE_PROGRAM_TYPES = ['State SO', 'Voluntary SO'];
 // BIP clients store a whole-number week (starting at 0) in the phase column instead of an SO phase
 export const isWholeNumber = (value: unknown) => /^\d+$/.test(String(value ?? '').trim());
+// SO phases are saved as 'Phase 1 - Weekly' and so on (fees, vouchers and reports key on those), but screens show only
+// how often the client comes. Anything else (BIP weeks, Chaperon) shows as saved.
+export const SO_PHASE_LABELS: Record<string, string> = {
+  'Phase 1 - Weekly': 'Weekly',
+  'Phase 2 - Monthly': 'Monthly',
+  'Phase 3 - Quarterly': 'Quarterly',
+  'Phase 4 - Semi Anual': 'Semi Annual',
+};
+export const phaseLabel = (phase: string): string => SO_PHASE_LABELS[phase.trim()] ?? phase;
 export const formatPhase = (programtype?: string | null, phase?: string | null) =>
-  programtype === 'BIP' && isWholeNumber(phase) ? `Week ${phase}` : phase;
+  programtype === 'BIP' && isWholeNumber(phase) ? `Week ${phase}` : phase ? phaseLabel(phase) : phase;
 
 // Client Roster filters: each list holds the values picked (empty = all). They start on active clients only.
 export interface ClientFilters {

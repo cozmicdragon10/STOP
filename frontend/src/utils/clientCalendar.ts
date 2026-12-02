@@ -2,6 +2,7 @@ import { formatDisplayTime, localYmd } from './dates';
 import { monthGrid, weekdayName } from './counselor';
 import { parseSchedule } from './schedule';
 import type { CalendarTone } from './calendar';
+import { phaseLabel } from './clients';
 
 // What a client's Attendance calendar shows besides their attendance: their group's meetings from today on (with any
 // cancelled or moved), their booked assessment times and polygraphs, and the polygraphs they've taken.
@@ -35,7 +36,7 @@ const PERIODIC_PHASES: Record<string, string> = {
 };
 export const phaseAttendanceNote = (phase: string | null | undefined) => {
   const often = PERIODIC_PHASES[phase || ''];
-  return often ? `${phase}: comes to one of these group meetings ${often}.` : '';
+  return often ? `${phaseLabel(phase || '')}: comes to one of these group meetings ${often}.` : '';
 };
 
 const shortDate = (ymd: string) => {
