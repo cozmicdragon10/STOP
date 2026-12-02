@@ -304,8 +304,11 @@ export default function GroupIncomeReport({ userEmail, canRecordDeposits }: { us
   };
 
   // Opens the report as currently filtered in a plain black-on-white window and prints it. Pop-ups must be allowed.
-  // Simple lists each group's sessions by date with their totals; detailed also lists the clients who attended each one.
-  const printReport = (detailed: boolean) => {
+  // Simple lists each group's sessions by date with their totals; detailed also lists the clients who attended each one;
+  // compact prints one small-type line per group (no session rows) so a full month fits on a few pages.
+  const printReport = (mode: 'simple' | 'detailed' | 'compact') => {
+    const detailed = mode === 'detailed';
+    const compact = mode === 'compact';
     const win = window.open('', '_blank', 'width=1000,height=800');
     if (!win) {
       setPrintError('Allow pop-ups for this site to print the report.');
@@ -329,7 +332,7 @@ export default function GroupIncomeReport({ userEmail, canRecordDeposits }: { us
         ${anyUnrecorded ? `<td class="r">${money(g.unrecorded)}</td>` : ''}
         <td>${escapeHtml(depositStatusText(depositSummary(g)))}</td>
       </tr>
-      ${!detailed ? sessionsOf(g).map(([key, attendees]) => {
+      ${mode === 'simple' ? sessionsOf(g).map(([key, attendees]) => {
         const s = totalsFor(key, attendees);
         return `<tr class="sess">
           <td class="indent">${escapeHtml(sessionLabel(g, attendees))}</td><td></td><td></td>
@@ -371,8 +374,16 @@ export default function GroupIncomeReport({ userEmail, canRecordDeposits }: { us
         .attendees td{border-bottom:1px solid #e3e3e3}.attendees tfoot td{border-top:1px solid #999;border-bottom:0;font-weight:bold}
         .note{color:#555;font-size:11px;margin:6px 0}
         tr{page-break-inside:avoid}
-      </style></head><body>
-      <h1>Group Income Report${detailed ? ' (Detailed)' : ''}</h1>
+        body.compact{padding:0;font-size:9.5px}body.compact h1{font-size:15px}body.compact h2{font-size:12px;margin:10px 0 2px}
+        body.compact .summary{margin:8px 0;gap:6px}body.compact .summary div{padding:4px}body.compact .summary b{font-size:12px}
+        body.compact th,body.compact td{padding:1.5px 4px}body.compact .main>thead th{font-size:9px}
+        body.compact tr.group td{font-weight:normal;border-top:1px solid #ddd}
+        body.compact td:nth-child(-n+2),body.compact .counselors td:first-child{white-space:nowrap}
+        body.compact tbody tr:nth-child(even) td{background:#f2f2f2}
+        @page{margin:0.4in}
+        *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      </style></head><body${compact ? ' class="compact"' : ''}>
+      <h1>Group Income Report${detailed ? ' (Detailed)' : compact ? ' (Compact)' : ''}</h1>
       <p class="muted">${escapeHtml(range)} · ${escapeHtml(groupName)}</p>
       <p class="muted">Printed ${escapeHtml(new Date().toLocaleString())}</p>
       <div class="summary">
@@ -453,7 +464,7 @@ export default function GroupIncomeReport({ userEmail, canRecordDeposits }: { us
           <div className="flex items-center gap-2 h-9">
             <button
               type="button"
-              onClick={() => printReport(false)}
+              onClick={() => printReport('simple')}
               disabled={status !== 'ready'}
               title="Each group with its session dates and totals"
               className="flex items-center gap-1.5 h-9 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 px-3 rounded text-xs font-semibold"
@@ -462,7 +473,16 @@ export default function GroupIncomeReport({ userEmail, canRecordDeposits }: { us
             </button>
             <button
               type="button"
-              onClick={() => printReport(true)}
+              onClick={() => printReport('compact')}
+              disabled={status !== 'ready'}
+              title="One line per group with its totals, in small type: a full month fits on a few pages"
+              className="flex items-center gap-1.5 h-9 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 px-3 rounded text-xs font-semibold"
+            >
+              <Printer size={14} /> Print Compact
+            </button>
+            <button
+              type="button"
+              onClick={() => printReport('detailed')}
               disabled={status !== 'ready'}
               title="Group totals plus the clients who attended each session"
               className="flex items-center gap-1.5 h-9 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 px-3 rounded text-xs font-semibold"
