@@ -177,7 +177,8 @@ export default function FilterChips({ filters, canReset, onReset, children }: Pr
   useDismiss(adding, addBox, closeAdd);
 
   const shown = filters.filter(f => isActive(f) || added.includes(f.key));
-  const available = filters.filter(f => !shown.includes(f));
+  // + Filter leaves out a filter with nothing to choose (e.g. no payment methods recorded for this client)
+  const available = filters.filter(f => !shown.includes(f) && (f.kind === 'dates' || f.options.length > 0));
   // Closing a chip that still has nothing picked takes it away again
   const closeChip = () => { setOpenKey(null); setAdded([]); };
 
