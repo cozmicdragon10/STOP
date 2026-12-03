@@ -35,7 +35,6 @@ import { balancePillColor, balanceWord, formatBalance, formatBalanceLabeled } fr
 import { applyProgramFees } from './utils/soPhases';
 import ClientPaymentDialog from './components/payments/ClientPaymentDialog';
 import AccountPaymentForm from './components/payments/AccountPaymentForm';
-import CustomChargeForm from './components/payments/CustomChargeForm';
 import SupervisingAgentsTab from './components/agents/SupervisingAgentsTab';
 import CallInDialog from './components/clients/CallInDialog';
 import GroupsTab from './components/groups/GroupsTab';
@@ -220,7 +219,6 @@ export default function App() {
   // Attendance State
   const [isAccountOnly, setIsAccountOnly] = useState(false);
   // Custom fee charge (Business Administrators only)
-  const [isCustomCharge, setIsCustomCharge] = useState(false);
   // Group check-ins saved with Finish Check-In and not yet closed
   const [openGroups, setOpenGroups] = useState<OpenGroupSession[]>([]);
   const [openGroupsError, setOpenGroupsError] = useState('');
@@ -471,7 +469,6 @@ export default function App() {
       // Balances, BIP weeks and vouchers changed; the sheet shows the clients' current balances
       await Promise.all([loadDashboardData(), loadOpenGroups()]);
       setIsAccountOnly(false);
-      setIsCustomCharge(false);
       setResumeRequest(open);
       scrollToStackedPanel(checkInPanelRef.current);
       setSuccessMsg(`${c.groupname} reopened: ${open.entries.length} check-in(s) were taken back off the clients' accounts and put on the sheet with the same fees, payments and comments. Make your changes, then close the group again.`);
@@ -1695,16 +1692,13 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4 md:mb-6 border-b border-slate-800 pb-4">
                 <div className="grow basis-64"><h2 className="text-lg font-bold text-white">Attendance Sign-In & Payment Entry</h2><p className="text-xs text-slate-400 mt-0.5">Record attendance, cross-group makeups, or standalone ledger payments.</p></div>
                 <div className="flex grow lg:grow-0 min-w-0 bg-slate-950 p-1 rounded-lg border border-slate-800">
-                  <button onClick={() => { setIsAccountOnly(false); setIsCustomCharge(false); }} className={`flex-1 lg:flex-none px-3 py-1.5 rounded text-xs font-semibold ${!isAccountOnly && !isCustomCharge ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Attendance + Payment</button>
-                  <button onClick={() => { setIsAccountOnly(true); setIsCustomCharge(false); }} className={`flex-1 lg:flex-none px-3 py-1.5 rounded text-xs font-semibold ${isAccountOnly && !isCustomCharge ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Account-Only Payment</button>
-                  {role === 'Business Administrator' && (
-                    <button onClick={() => setIsCustomCharge(true)} className={`flex-1 lg:flex-none px-3 py-1.5 rounded text-xs font-semibold ${isCustomCharge ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Custom Charge</button>
-                  )}
+                  <button onClick={() => setIsAccountOnly(false)} className={`flex-1 lg:flex-none px-3 py-1.5 rounded text-xs font-semibold ${!isAccountOnly ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Attendance + Payment</button>
+                  <button onClick={() => setIsAccountOnly(true)} className={`flex-1 lg:flex-none px-3 py-1.5 rounded text-xs font-semibold ${isAccountOnly ? 'bg-blue-600 text-white' : 'text-slate-400'}`}>Account-Only Payment</button>
                 </div>
               </div>
 
               {/* Stays mounted while another mode is showing so a check-in in progress isn't lost */}
-              <div className={!isAccountOnly && !(isCustomCharge && role === 'Business Administrator') ? '' : 'hidden'}>
+              <div className={!isAccountOnly ? '' : 'hidden'}>
                 <GroupCheckInWorkflow
                   groups={attendanceGroups}
                   clients={clients}
@@ -1723,13 +1717,8 @@ export default function App() {
                 />
               </div>
 
-              {/* Both stay mounted while another mode is showing, so a form in progress and the last receipt are kept */}
-              {role === 'Business Administrator' && (
-                <div className={isCustomCharge ? '' : 'hidden'}>
-                  <CustomChargeForm clients={clients} userEmail={user.employeeemail} onCharged={loadDashboardData} onSuccess={setSuccessMsg} onError={setError} />
-                </div>
-              )}
-              <div className={isAccountOnly && !(isCustomCharge && role === 'Business Administrator') ? '' : 'hidden'}>
+              {/* Stays mounted while group check-in is showing, so a form in progress and the last receipt are kept */}
+              <div className={isAccountOnly ? '' : 'hidden'}>
                 <AccountPaymentForm clients={clients} userEmail={user.employeeemail} onRecorded={loadDashboardData} onSuccess={setSuccessMsg} onError={setError} />
               </div>
             </div>
@@ -1864,7 +1853,6 @@ export default function App() {
                                       onClick={() => {
                                         // Back to group check-in if a payment form was showing
                                         setIsAccountOnly(false);
-                                        setIsCustomCharge(false);
                                         setMissedCheckInRequest(c);
                                         scrollToStackedPanel(checkInPanelRef.current);
                                       }}
@@ -1964,7 +1952,7 @@ export default function App() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => { setIsAccountOnly(false); setIsCustomCharge(false); setResumeRequest(o); scrollToStackedPanel(checkInPanelRef.current); }}
+                          onClick={() => { setIsAccountOnly(false); setResumeRequest(o); scrollToStackedPanel(checkInPanelRef.current); }}
                           className="mt-2 w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold py-1.5 rounded-lg"
                         >
                           Open & Close Group

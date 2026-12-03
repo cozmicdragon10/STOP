@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useUnsavedForm } from '../../hooks/useUnsavedForm';
-import { AlertCircle, Ban, HandCoins, Pencil, Printer, Undo2, X } from 'lucide-react';
+import { AlertCircle, Ban, HandCoins, Pencil, Plus, Printer, Undo2, X } from 'lucide-react';
 import { printReceipt } from '../../utils/receipt';
-import { adjustCashPayment, fetchPolyFeeOverride, forgiveClientDebt, getClientAttendance, getClientFinancials, recordCardPaymentAction, setClientCardPayments, updateForgiveness } from '../../api';
+import { adjustCashPayment, fetchPolyFeeOverride, forgiveClientDebt, getClientAttendance, getClientFinancials, recordCardPaymentAction, setClientCardPayments, submitCustomCharge, updateForgiveness } from '../../api';
 import type { CardBlock, CardPaymentAction, CheckBlock, PaymentChangeResult, PolyFeeOverride } from '../../api';
 import RecordFilterBar from './RecordFilterBar';
 import CheckBlockPanel from './CheckBlockPanel';
@@ -57,8 +57,9 @@ const isForgiveAction = (kind: PaymentActionKind) => kind === 'forgive-change' |
 const ACTION_TITLES: Record<PaymentActionKind, string> = { adjust: 'Adjust payment', 'forgive-change': 'Change the amount forgiven', 'forgive-undo': 'Undo this forgiveness: the client owes it again', refund: 'Refund', dispute: 'Dispute (owed again until won)', 'dispute-won': 'Dispute won: apply the payment again', 'dispute-lost': 'Dispute lost' };
 const ACTION_SUBMIT_LABELS: Record<PaymentActionKind, string> = { adjust: 'Save Adjustment', 'forgive-change': 'Save Change', 'forgive-undo': 'Undo Forgiveness', refund: 'Record Refund', dispute: 'Record Dispute', 'dispute-won': 'Mark Won', 'dispute-lost': 'Mark Lost' };
 
-// The Financial Ledger tab of a client's account: entries by month, and (Business Administrators) corrections to a
-// payment: adjust a cash payment, or refund, dispute, and settle a dispute on a card payment
+// The Financial Ledger tab of a client's account: entries by month, and (Business Administrators) charging a custom fee,
+// forgiving debt, and corrections to a payment: adjust a cash payment, or refund, dispute, and settle a dispute on a
+// card payment
 export default function ClientLedger({ client, role, userEmail, financials, highlightTransactionId, bookedSlot, canViewSlot, onViewSlot, onPaymentChanged, onSuccess, onError, onCardBlockChanged }: Props) {
   const employeeLabel = useEmployeeLabel();
   // Blocking card payments: the reason being typed; null when the form is closed
@@ -129,8 +130,11 @@ export default function ClientLedger({ client, role, userEmail, financials, high
   // refuse if a payment or charge changed it meanwhile
   const [forgive, setForgive] = useState<{ amount: string; reason: string; owed: number } | null>(null);
   const [forgiveError, setForgiveError] = useState('');
-  // An adjustment, refund, dispute, or forgive debt form is open
-  useUnsavedForm(paymentAction !== null || forgive !== null);
+  // Charge Fee form (Business Administrators): a one-off custom fee added to what the client owes
+  const [charge, setCharge] = useState<{ amount: string; reason: string } | null>(null);
+  const [chargeError, setChargeError] = useState('');
+  // An adjustment, refund, dispute, forgive debt, or charge fee form is open
+  useUnsavedForm(paymentAction !== null || forgive !== null || charge !== null);
   // Shown after a poly fee payment change when the client is already booked into a polygraph with vouchers
   const [scheduledPolyNotice, setScheduledPolyNotice] = useState<{ slotId: number; text: string } | null>(null);
 
@@ -256,6 +260,28 @@ export default function ClientLedger({ client, role, userEmail, financials, high
     }
   };
 
+  const handleCharge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!charge) return;
+    const amount = Math.round(Number(charge.amount) * 100) / 100;
+    const reason = charge.reason.trim();
+    if (!(amount > 0) || !reason) return;
+    const clientid = client.clientid;
+    setSaving(true);
+    setChargeError('');
+    try {
+      const res = await submitCustomCharge({ client: clientid, amount, comments: reason, createdBy: userEmail });
+      setCharge(null);
+      onSuccess(`Custom fee of ${formatMoney(amount)} charged. Updated Balance: ${formatBalance(res.newBalance)}.`);
+      const [attendance, fin, poly] = await Promise.all([getClientAttendance(clientid), getClientFinancials(clientid), fetchPolyFeeOverride(clientid)]);
+      onPaymentChanged({ clientId: clientid, changes: { accountbalance: res.newBalance }, attendance, financials: fin, polyOverride: poly.override });
+    } catch (err) {
+      setChargeError(err instanceof Error && err.message ? err.message : 'Could not charge the fee.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
       {/* Card payments: everyone sees a block; Business Administrators can set or lift it */}
@@ -327,7 +353,17 @@ export default function ClientLedger({ client, role, userEmail, financials, high
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {isAdmin && owed > 0 && forgive === null && (
+        {/* One of Charge Fee and Forgive Debt is open at a time */}
+        {isAdmin && forgive === null && charge === null && (
+          <button
+            type="button"
+            onClick={() => { setCharge({ amount: '', reason: '' }); setChargeError(''); }}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border bg-slate-800 border-slate-700 text-slate-300 hover:text-white"
+          >
+            <Plus size={13} /> Charge Fee
+          </button>
+        )}
+        {isAdmin && owed > 0 && forgive === null && charge === null && (
           <button
             type="button"
             onClick={() => { setForgive({ amount: owed.toFixed(2), reason: '', owed }); setForgiveError(''); }}
@@ -384,6 +420,54 @@ export default function ClientLedger({ client, role, userEmail, financials, high
               <button type="button" onClick={() => { setForgive(null); setForgiveError(''); }} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
               <button type="submit" disabled={saving || !forgive.reason.trim() || !(amount > 0)} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
                 Forgive {amount > 0 ? formatMoney(amount) : 'Debt'}
+              </button>
+            </div>
+          </form>
+        );
+      })()}
+      {charge && (() => {
+        const amount = Number(charge.amount) || 0;
+        const before = Number(client.accountbalance) || 0;
+        return (
+          <form onSubmit={handleCharge} className="bg-slate-950 border border-red-500/40 rounded-xl p-3 space-y-2">
+            <p className="text-xs font-semibold text-red-300">Charge a custom fee</p>
+            <p className="text-xs text-slate-400">
+              Adds a one-off fee to what the client owes. It goes on the ledger as a Custom Fee with your name and the reason.
+            </p>
+            <div className="flex flex-wrap gap-2 items-start">
+              <div className="relative w-36">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">$</span>
+                <input
+                  type="number" step="0.01" min="0.01"
+                  aria-label="Fee amount"
+                  placeholder="0.00"
+                  value={charge.amount}
+                  onKeyDown={e => { if (e.key === '-' || e.key === 'e' || e.key === 'E') e.preventDefault(); }}
+                  onChange={e => setCharge(c => c && { ...c, amount: e.target.value.replace(/-/g, '') })}
+                  autoFocus
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2 pl-7 pr-2 text-white text-sm"
+                  required
+                />
+              </div>
+              <input
+                type="text"
+                value={charge.reason}
+                onChange={e => setCharge(c => c && { ...c, reason: e.target.value })}
+                placeholder="Reason for this fee"
+                aria-label="Reason"
+                required
+                className="flex-1 min-w-48 bg-slate-900 border border-slate-700 rounded-lg p-2 text-white text-sm"
+              />
+            </div>
+            <p className="text-xs text-slate-400">
+              Balance now {formatBalance(before)}
+              {amount > 0 && <> · balance after: <span className="font-semibold text-slate-200">{formatBalance(before + amount)}</span></>}
+            </p>
+            {chargeError && <p className="text-xs text-red-400">{chargeError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { setCharge(null); setChargeError(''); }} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
+              <button type="submit" disabled={saving || !charge.reason.trim() || !(amount > 0)} className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
+                Charge {amount > 0 ? formatMoney(amount) : 'Fee'}
               </button>
             </div>
           </form>

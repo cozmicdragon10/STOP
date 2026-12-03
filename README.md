@@ -127,7 +127,7 @@ STOP/
 │       ├── hooks/        # useGroupCheckIn (group check-in workflow), usePolyAssignment (booking polygraph slots)
 │       ├── components/   # One folder per area; each tab is its own component:
 │       │   ├── attendance/   #   group check-in steps, covering counselor picker
-│       │   ├── payments/     #   account-only payment, custom charge, payment dialog, card fields
+│       │   ├── payments/     #   account-only payment, payment dialog, card fields
 │       │   ├── clients/      #   roster and New Client, and each section of the client account drawer
 │       │   │                 #   (info and Edit Info, fee overrides, status dialog, ledger, attendance,
 │       │   │                 #   notes, polygraphs, attachments, change log)
