@@ -277,8 +277,9 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
             <MonthHeader label={month.label} count={sessions.length} noun="session" collapsed={collapsed} onToggle={() => setCollapsedMonths(prev => toggleInSet(prev, month.key))}>
               {monthMissed > 0 && <span className="text-red-400 font-semibold">{monthMissed} missed</span>}
               {sessions.length > 0 && <>
-              <span className="text-slate-500">Fees <span className="text-red-400 font-semibold">{signedMoney(totals.fee)}</span></span>
-              <span className="text-slate-500">Paid <span className="text-emerald-400 font-semibold">{signedMoney(totals.paid)}</span></span>
+              {/* $0 is no change, so it isn't colored (like Change) */}
+              <span className="text-slate-500">Fees <span className={`font-semibold ${totals.fee > 0 ? 'text-red-400' : 'text-slate-400'}`}>{signedMoney(totals.fee)}</span></span>
+              <span className="text-slate-500">Paid <span className={`font-semibold ${totals.paid > 0 ? 'text-emerald-400' : 'text-slate-400'}`}>{signedMoney(totals.paid)}</span></span>
               <span className="text-slate-500">Change <span className={`font-semibold ${monthChange > 0 ? 'text-emerald-400' : monthChange < 0 ? 'text-red-400' : 'text-slate-400'}`}>{monthChange > 0 ? '+' : ''}{signedMoney(monthChange)}</span></span>
               </>}
             </MonthHeader>
@@ -350,11 +351,11 @@ export default function ClientAttendanceHistory({ clientId, balance, attendance,
                   <div className="shrink-0 flex gap-5 text-xs text-right">
                     <div>
                       <p className="text-slate-500 uppercase tracking-wide text-[0.625rem] font-semibold">Fee</p>
-                      <p className="text-red-400 font-semibold">{signedMoney(c.fee)}</p>
+                      <p className={`font-semibold ${c.fee > 0 ? 'text-red-400' : 'text-slate-400'}`}>{signedMoney(c.fee)}</p>
                     </div>
                     <div>
                       <p className="text-slate-500 uppercase tracking-wide text-[0.625rem] font-semibold">Paid</p>
-                      <p className="text-emerald-400 font-semibold">{signedMoney(c.paid)}</p>
+                      <p className={`font-semibold ${c.paid > 0 ? 'text-emerald-400' : 'text-slate-400'}`}>{signedMoney(c.paid)}</p>
                     </div>
                     <div>
                       <p className="text-slate-500 uppercase tracking-wide text-[0.625rem] font-semibold">Change</p>
