@@ -7,14 +7,14 @@
 // For each such imported attendance row (no CreatedBy):
 //   - its imported ledger rows are replaced by the rows the ledger import makes for an account entry (a Charge and/or a
 //     Payment, not linked to a check-in), with the same date and the same balance after: balances don't change
-//   - the Admin case note the attendance import makes for an account entry is added
+//   - the case note the attendance import makes for an account entry is added
 //   - the attendance row is deleted
 // Then, for the clients touched: BIP weeks lose the weeks those rows counted, and a Last Date Attended that came from one
 // of them goes back to the latest check-in left (as deleting a check-in does, lib/undoAttendance.js).
 // A row whose ledger rows were changed in the app (not all Imported) is left alone and listed.
 const { pool } = require('../db');
 const { insertRows, ensureNotImported, logImport, runImport } = require('./csv');
-const { accountRows, isAccountEntry, accountNoteText } = require('../lib/oldLedger');
+const { accountRows, isAccountEntry, accountNoteText, OLD_SYSTEM_NOTE_CATEGORY } = require('../lib/oldLedger');
 const { BIP_WEEKS } = require('../lib/sql');
 
 const COMMIT = process.argv.includes('--commit');
@@ -55,7 +55,7 @@ runImport(pool, COMMIT, async (db) => {
             ledgerRows.push({ at, row: [a.client, at, r.type, r.amount, r.feeType, r.finalBalance, r.comments, null, true] });
         }
         const note = accountNoteText({ fee, paid, poly, comment });
-        if (note) notes.push([a.client, a.at, note, 'Admin']);
+        if (note) notes.push([a.client, a.at, note, OLD_SYSTEM_NOTE_CATEGORY]);
         moving.push(a);
     }
     if (!moving.length) { console.log('Nothing to fix.'); return; }
@@ -96,7 +96,7 @@ runImport(pool, COMMIT, async (db) => {
 
     const summary = `Moved ${moving.length} old account entries for ${clients.length} clients out of attendance: replaced their `
         + `${removedLedger.rowCount} ledger rows with ${ledgerRows.length} account-entry rows (balances unchanged), added `
-        + `${notes.length} Admin notes; BIP weeks lowered for ${bipChanged} clients, Last Date Attended moved back for `
+        + `${notes.length} notes; BIP weeks lowered for ${bipChanged} clients, Last Date Attended moved back for `
         + `${lastDate.rowCount}.${skipped.length ? ` Left ${skipped.length} whose ledger rows were changed in the app.` : ''}`;
     await logImport(db, ACTION, summary);
     console.log(summary);

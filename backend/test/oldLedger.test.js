@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkInRows, accountRows, isAccountEntry, accountNoteText } = require('../lib/oldLedger');
+const { checkInRows, accountRows, isAccountEntry, accountNoteText, accountNoteCategory } = require('../lib/oldLedger');
 
 const day = '2025-03-04';
 
@@ -68,4 +68,14 @@ test('an account entry note lists its amounts, then its text', () => {
     assert.equal(accountNoteText({ fee: -35, paid: 20, poly: 235, comment: null }),
         '[Old system account entry] $35.00 taken off, $20.00 paid, $235.00 poly.');
     assert.equal(accountNoteText({ fee: 0, paid: 0, comment: null }), null);
+});
+
+test('account entries that showed as attendance are internal notes; the others stay Admin', () => {
+    // Under a group with a fee, or anything in an old Account group: these were shown as check-ins
+    assert.equal(accountNoteCategory({ comment: 'ACCOUNT: Charged for workbook.', oldGroup: 17, fee: 40 }), 'Old System Internal');
+    assert.equal(accountNoteCategory({ comment: 'BOOK:', oldGroup: 19, fee: 0 }), 'Old System Internal');
+    // A no-fee "ACCOUNT" entry, or one with no group, was always a note
+    assert.equal(accountNoteCategory({ comment: 'ACCOUNT: Poly scheduled', oldGroup: 17, fee: 0 }), 'Admin');
+    assert.equal(accountNoteCategory({ comment: 'Paid cash', oldGroup: 0, fee: 0 }), 'Admin');
+    assert.equal(accountNoteCategory({ comment: 'Fee', oldGroup: 0, fee: 35 }), 'Admin');
 });

@@ -79,6 +79,14 @@ const isAccountGroupName = (name) => !!name && /^accounts?\b/i.test(name.trim())
 const isAccountEntry = ({ comment, oldGroup, oldGroupName }) =>
     !isCallIn(comment) && (!oldGroup || isAccountGroupName(oldGroupName) || (!!comment && /^account\b/i.test(comment)));
 
+// Case note category for the old account entries that the first import showed as attendance (those under a group, other
+// than an "ACCOUNT" entry with no fee): internal to the office, so left off the monthly PO reports. The other account
+// entries stay Admin notes, as they were imported.
+const OLD_SYSTEM_NOTE_CATEGORY = 'Old System Internal';
+/** The case note category for an old account entry (one isAccountEntry accepts). */
+const accountNoteCategory = ({ comment, oldGroup, fee }) =>
+    oldGroup && !(!!comment && /^account\b/i.test(comment) && !fee) ? OLD_SYSTEM_NOTE_CATEGORY : 'Admin';
+
 /** The case note an old account entry becomes: its amounts, then its text. Null when there is nothing to say. */
 const accountNoteText = ({ fee = 0, paid = 0, poly = 0, comment }) => {
     const amounts = [fee ? `${money(fee)} ${fee > 0 ? 'charged' : 'taken off'}` : '',
@@ -90,5 +98,5 @@ const accountNoteText = ({ fee = 0, paid = 0, poly = 0, comment }) => {
 
 module.exports = {
     checkInRows, accountRows, isCallIn, isAccountGroupName, isAccountEntry, accountNoteText,
-    OLD_CREDIT_FEE_TYPE, OLD_ACCOUNT_FEE_TYPE, FROM_OLD,
+    accountNoteCategory, OLD_SYSTEM_NOTE_CATEGORY, OLD_CREDIT_FEE_TYPE, OLD_ACCOUNT_FEE_TYPE, FROM_OLD,
 };

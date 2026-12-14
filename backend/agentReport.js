@@ -179,7 +179,7 @@ const buildClientReportPdf = (info) => new Promise((resolve, reject) => {
         }
     }
 
-    // Case notes of every kind, each labeled with its kind (noteLabel)
+    // Case notes of every kind but the old system's internal ones (routes/agentReports.js), each labeled with its kind
     heading('Case Notes');
     const title = staffTitle(client);
     if (notes.length === 0) {

@@ -4,8 +4,9 @@
 //
 // The old table mixed several kinds of entries, which go to different places here:
 //   - "CALL IN: ..." entries (mostly under old group 0) -> Call-In case notes, like the Call-In Log writes
-//   - account entries (no group, an old "Account" group, or text starting "ACCOUNT", whatever the fee) -> Admin case
-//     notes, with any amounts in the text (lib/oldLedger.js isAccountEntry)
+//   - account entries (no group, an old "Account" group, or text starting "ACCOUNT", whatever the fee) -> case notes
+//     with any amounts in the text (lib/oldLedger.js isAccountEntry): "Old System Internal" notes, left off PO reports,
+//     for those under a group but a no-fee "ACCOUNT" one; Admin notes for the rest (accountNoteCategory)
 //   - everything else -> Attendance history, with the amount paid and the balance after the visit
 // No FinancialTransactions are created here: import/importLedger.js, run next, puts the money (check-ins' and account
 // entries') on the Financial Ledger.
@@ -14,7 +15,7 @@
 const { pool } = require('../db');
 const { readCsv, text, num, date, timestamp, insertRows, ensureNotImported, logImport, runImport } = require('./csv');
 const { GROUP_MAP } = require('./oldGroups');
-const { isCallIn, isAccountEntry, accountNoteText } = require('../lib/oldLedger');
+const { isCallIn, isAccountEntry, accountNoteText, accountNoteCategory } = require('../lib/oldLedger');
 
 const args = process.argv.slice(2);
 const COMMIT = args.includes('--commit');
@@ -55,7 +56,7 @@ runImport(pool, COMMIT, async (db) => {
         if (isAccountEntry({ comment, oldGroup, oldGroupName: oldGroupNames.get(oldGroup) })) {
             const note = accountNoteText({ fee, paid, poly, comment });
             if (!note) { stats.skippedEmpty++; continue; }
-            notes.push([client, when, note, 'Admin']);
+            notes.push([client, when, note, accountNoteCategory({ comment, oldGroup, fee })]);
             stats.accountNotes++;
             continue;
         }

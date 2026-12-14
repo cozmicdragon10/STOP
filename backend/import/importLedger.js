@@ -6,7 +6,7 @@
 // Adds locked ledger rows marked Imported (no payment method; they can't be adjusted, refunded or moved):
 //   - each imported check-in's fee and payment (Attendance rows with no CreatedBy and no ledger row yet), linked to it
 //   - the old system's account entries from ClientAttendance.csv (charges, payments and corrections that weren't
-//     check-ins, lib/oldLedger.js isAccountEntry), which the attendance import turned into Admin case notes; the notes stay
+//     check-ins, lib/oldLedger.js isAccountEntry), which the attendance import turned into case notes; the notes stay
 // Balances are not changed: account balances came from the old system already, and each row's balance after is the old
 // system's balance after that entry (lib/oldLedger.js).
 const { pool } = require('../db');
