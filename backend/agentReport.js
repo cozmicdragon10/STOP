@@ -34,6 +34,10 @@ const ATTENDANCE_LABELS = { 'Call-In': 'Called in (absent)', Closure: 'Group clo
 const fullName = (c) => [c.firstname, c.middlename, c.lastname].filter(Boolean).join(' ');
 // Drug test clients are seen by an observer, not a therapist
 const DRUG_TEST_PROGRAM_TYPES = ['Fed Drug Test'];
+// A case note's kind on the report: therapist notes go by the client's staff title (Therapist, or Observer for drug
+// testing), call-ins as Call-In, the rest by their category (Admin Note, Polygraph Note, Group Cancel Note ...)
+const noteLabel = (category, title) => (!category || category === 'Therapist' ? `${title} Note`
+    : category === 'Call-In' ? 'Call-In' : `${category} Note`);
 const staffTitle = (client) => (DRUG_TEST_PROGRAM_TYPES.includes(client.programtype) ? 'Observer' : 'Therapist');
 // The client's phase as printed: BIP clients store their week number there ("Week 12"); blank is N/A
 const phaseText = (client) => {
@@ -175,18 +179,18 @@ const buildClientReportPdf = (info) => new Promise((resolve, reject) => {
         }
     }
 
-    // Case notes: therapist notes, and call-in notes (absences and group closures)
+    // Case notes of every kind, each labeled with its kind (noteLabel)
     heading('Case Notes');
     const title = staffTitle(client);
     if (notes.length === 0) {
-        line(`No ${title.toLowerCase()} or call-in notes this ${periodWord(month)}.`);
+        line(`No case notes this ${periodWord(month)}.`);
     }
     notes.forEach(n => {
         doc.font('Times-Roman').fontSize(11);
         const body = String(n.comments || '').trim();
         ensureRoom(Math.min(doc.heightOfString(body, { width: width - 18 }) + 20, 120));
         const author = withCredentials(n.author, n.authorcredentials);
-        line(`${formatDate(n.date)}  -  ${n.category === 'Call-In' ? 'Call-In' : `${title} Note`}${author ? `  -  ${author}` : ''}`, { bold: true });
+        line(`${formatDate(n.date)}  -  ${noteLabel(n.category, title)}${author ? `  -  ${author}` : ''}`, { bold: true });
         line(body);
         doc.moveDown(0.6);
     });
@@ -275,5 +279,5 @@ const buildDraftEml = ({ to, month, clients, attachments }) => {
 const draftFileName = (agentName, month) => `${safeFileName(`PO Reports - ${agentName} - ${monthLabel(month)}`)}.eml`;
 
 module.exports = {
-    ATTENDED_TYPES, NO_ATTENDANCE_PROGRAM_TYPES, monthLabel, staffTitle, buildClientReportPdf, buildDraftEml, reportFileName, draftFileName, draftSubject,
+    ATTENDED_TYPES, NO_ATTENDANCE_PROGRAM_TYPES, monthLabel, staffTitle, noteLabel, buildClientReportPdf, buildDraftEml, reportFileName, draftFileName, draftSubject,
 };

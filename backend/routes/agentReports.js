@@ -15,8 +15,6 @@ const router = express.Router();
 const adminsOnly = requireRole('Business Administrator', 'Office Admin');
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-// Case note categories the PO sees: therapist notes, and call-ins (client absences and group closures)
-const REPORT_NOTE_CATEGORIES = ['Therapist', 'Call-In'];
 
 // $1 is the report period as a date range ('[2026-08-01,2026-11-01)': the first day of the first month up to the first
 // day after the last month); a value is in the period when IN_MONTH(value) holds
@@ -67,15 +65,16 @@ const loadReportData = async (clients, range) => {
              ORDER BY a.Client, s.Date, s.Time`,
             [ids]
         ),
-        // Pending and denied notes are left out, as they are on the account
+        // Every kind of case note (therapist, call-in, admin, polygraph ...); pending and denied ones are left out, as they
+        // are on the account
         pool.query(
             `SELECT n.Client, n.Date, n.Category, n.Comments, COALESCE(e.DisplayName, n."User") AS Author,
                     NULLIF(TRIM(e.Credentials), '') AS AuthorCredentials
              FROM Notes n LEFT JOIN EmployeeRoles e ON LOWER(e.EmployeeEmail) = LOWER(n."User")
-             WHERE n.Client = ANY($2) AND n.Category = ANY($3) AND COALESCE(n.ApprovalStatus, 'Approved') = 'Approved'
+             WHERE n.Client = ANY($2) AND COALESCE(n.ApprovalStatus, 'Approved') = 'Approved'
                AND ${IN_MONTH('n.Date')}
              ORDER BY n.Date, n.NoteId`,
-            [range, ids, REPORT_NOTE_CATEGORIES]
+            [range, ids]
         ),
     ]);
     const byClient = (rows) => {
@@ -135,11 +134,11 @@ router.get('/api/reports/po-monthly', adminsOnly, async (req, res) => {
             `SELECT x.*,
                     (SELECT COUNT(*) FROM Attendance a WHERE a.Client = x.ClientId AND a.Type = ANY($2) AND ${IN_MONTH('a.Date')})::int AS Attended,
                     (SELECT COUNT(*) FROM Attendance a WHERE a.Client = x.ClientId AND a.Type = 'Call-In' AND ${IN_MONTH('a.Date')})::int AS CalledIn,
-                    (SELECT COUNT(*) FROM Notes n WHERE n.Client = x.ClientId AND n.Category = ANY($3)
+                    (SELECT COUNT(*) FROM Notes n WHERE n.Client = x.ClientId
                          AND COALESCE(n.ApprovalStatus, 'Approved') = 'Approved' AND ${IN_MONTH('n.Date')})::int AS NoteCount
              FROM (${clientsSql(REPORTED_CLIENTS)}) x
              ORDER BY x.LastName, x.FirstName, x.ClientId`,
-            [p.range, ATTENDED_TYPES, REPORT_NOTE_CATEGORIES]
+            [p.range, ATTENDED_TYPES]
         );
         const drafts = await pool.query(
             `SELECT DISTINCT ON (LOWER(TRIM(d.AgentName))) LOWER(TRIM(d.AgentName)) AS AgentKey, d.CreatedOn, d.ClientCount,

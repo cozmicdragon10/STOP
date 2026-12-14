@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildClientReportPdf, buildDraftEml, reportFileName, draftFileName, monthLabel, staffTitle } = require('../agentReport');
+const { buildClientReportPdf, buildDraftEml, reportFileName, draftFileName, monthLabel, staffTitle, noteLabel } = require('../agentReport');
 
 test('drug test clients have an observer; everyone else has a therapist', () => {
     assert.equal(staffTitle({ programtype: 'Fed Drug Test' }), 'Observer');
@@ -105,4 +105,13 @@ test('the report period covers whole months from the first to the last', () => {
     assert.match(reportPeriod('2026-10', '2026-08').error, /after the first month/);
     assert.match(reportPeriod('2024-01', '2026-01').error, /24 months or fewer/);
     assert.match(reportPeriod('2026-13').error, /YYYY-MM/);
+});
+
+test('every kind of case note is labeled with its kind', () => {
+    assert.equal(noteLabel('Therapist', 'Therapist'), 'Therapist Note');
+    assert.equal(noteLabel('Therapist', 'Observer'), 'Observer Note');
+    assert.equal(noteLabel('Call-In', 'Therapist'), 'Call-In');
+    assert.equal(noteLabel('Admin', 'Therapist'), 'Admin Note');
+    assert.equal(noteLabel('Group Cancel', 'Therapist'), 'Group Cancel Note');
+    assert.equal(noteLabel('Polygraph', 'Observer'), 'Polygraph Note');
 });
