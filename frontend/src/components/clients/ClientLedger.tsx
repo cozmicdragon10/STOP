@@ -64,6 +64,8 @@ export default function ClientLedger({ client, role, userEmail, financials, high
   const employeeLabel = useEmployeeLabel();
   // Blocking card payments: the reason being typed; null when the form is closed
   const [blockReason, setBlockReason] = useState<string | null>(null);
+  // Block Check Payments form open (CheckBlockPanel)
+  const [checkBlockOpen, setCheckBlockOpen] = useState(false);
   const [blockSaving, setBlockSaving] = useState(false);
   // Recording a dispute also blocks card payments unless unchecked
   const [blockWithDispute, setBlockWithDispute] = useState(true);
@@ -308,14 +310,7 @@ export default function ClientLedger({ client, role, userEmail, financials, high
             </button>
           )}
         </div>
-      ) : isAdmin && (
-        blockReason === null ? (
-          <div className="flex justify-end">
-            <button type="button" onClick={() => setBlockReason('')} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-amber-400">
-              <Ban size={12} /> Block Card Payments
-            </button>
-          </div>
-        ) : (
+      ) : isAdmin && blockReason !== null && (
           <form
             onSubmit={e => { e.preventDefault(); if (blockReason.trim()) changeCardBlock(true, blockReason.trim()); }}
             className="bg-slate-950 border border-amber-500/40 rounded-xl p-3 space-y-2"
@@ -338,9 +333,11 @@ export default function ClientLedger({ client, role, userEmail, financials, high
               </button>
             </div>
           </form>
-        )
       )}
-      <CheckBlockPanel client={client} isAdmin={isAdmin} onChanged={onCardBlockChanged} onSuccess={onSuccess} onError={onError} />
+      <CheckBlockPanel
+        client={client} isAdmin={isAdmin} formOpen={checkBlockOpen} onFormClose={() => setCheckBlockOpen(false)}
+        onChanged={onCardBlockChanged} onSuccess={onSuccess} onError={onError}
+      />
       {scheduledPolyNotice && (
         <div className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-sm text-amber-300 flex items-start justify-between gap-3">
           <p><AlertCircle size={15} className="inline mr-1.5 -mt-0.5" />{scheduledPolyNotice.text}</p>
@@ -370,6 +367,25 @@ export default function ClientLedger({ client, role, userEmail, financials, high
             className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border bg-slate-800 border-slate-700 text-slate-300 hover:text-white"
           >
             <HandCoins size={13} /> Forgive Debt
+          </button>
+        )}
+        {/* Open the block forms above; a block, once set, shows as a banner there instead */}
+        {isAdmin && !client.cardpaymentsblocked && blockReason === null && (
+          <button
+            type="button"
+            onClick={() => setBlockReason('')}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border bg-slate-800 border-slate-700 text-slate-300 hover:text-amber-400"
+          >
+            <Ban size={13} /> Block Card Payments
+          </button>
+        )}
+        {isAdmin && !client.checkpaymentsblocked && !checkBlockOpen && (
+          <button
+            type="button"
+            onClick={() => setCheckBlockOpen(true)}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 border bg-slate-800 border-slate-700 text-slate-300 hover:text-amber-400"
+          >
+            <Ban size={13} /> Block Check Payments
           </button>
         )}
         <span className="ml-auto text-xs text-slate-500">

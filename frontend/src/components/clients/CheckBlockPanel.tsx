@@ -17,19 +17,24 @@ interface Props {
   };
   // Only Business Administrators set or lift the block (the server checks the role too)
   isAdmin: boolean;
+  // The Block Check Payments button is in the ledger's toolbar (ClientLedger.tsx); it opens the reason form here
+  formOpen: boolean;
+  onFormClose: () => void;
   onChanged: (clientId: number, changes: CheckBlock) => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
 }
 
 // Check payments on the Ledger tab: everyone sees a block; Business Administrators can set or lift it (e.g. after a
-// bounced check). While blocked, payment screens don't offer Check (utils/checkBlock.ts) and the server refuses it.
-export default function CheckBlockPanel({ client, isAdmin, onChanged, onSuccess, onError }: Props) {
+// bounced check), from the button in the ledger's toolbar that opens the reason form here. While blocked, payment
+// screens don't offer Check (utils/checkBlock.ts) and the server refuses it.
+export default function CheckBlockPanel({ client, isAdmin, formOpen, onFormClose, onChanged, onSuccess, onError }: Props) {
   const employeeLabel = useEmployeeLabel();
-  // The reason being typed; null when the form is closed
-  const [reason, setReason] = useState<string | null>(null);
+  // The reason being typed in the open form
+  const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  useUnsavedForm(!!reason?.trim());
+  useUnsavedForm(formOpen && !!reason.trim());
+  const close = () => { setReason(''); onFormClose(); };
   const name = `${client.lastname}, ${client.firstname}`;
 
   const change = async (blocked: boolean, why: string) => {
@@ -38,7 +43,7 @@ export default function CheckBlockPanel({ client, isAdmin, onChanged, onSuccess,
     try {
       const saved = await setClientCheckPayments(clientid, blocked, why);
       onChanged(clientid, saved);
-      setReason(null);
+      close();
       onSuccess(blocked ? `Check payments blocked for ${name}.` : `Check payments allowed again for ${name}.`);
     } catch (err) {
       onError(err instanceof Error && err.message ? err.message : 'Could not change check payments for this client.');
@@ -72,17 +77,7 @@ export default function CheckBlockPanel({ client, isAdmin, onChanged, onSuccess,
     );
   }
 
-  if (!isAdmin) return null;
-
-  if (reason === null) {
-    return (
-      <div className="flex justify-end">
-        <button type="button" onClick={() => setReason('')} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-amber-400">
-          <Ban size={12} /> Block Check Payments
-        </button>
-      </div>
-    );
-  }
+  if (!isAdmin || !formOpen) return null;
 
   return (
     <form
@@ -101,7 +96,7 @@ export default function CheckBlockPanel({ client, isAdmin, onChanged, onSuccess,
         className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white text-sm"
       />
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => setReason(null)} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
+        <button type="button" onClick={close} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
         <button type="submit" disabled={saving || !reason.trim()} className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
           Block Check Payments
         </button>
