@@ -5,13 +5,13 @@
 //
 // Adds locked ledger rows marked Imported (no payment method; they can't be adjusted, refunded or moved):
 //   - each imported check-in's fee and payment (Attendance rows with no CreatedBy and no ledger row yet), linked to it
-//   - the old system's account-only entries from ClientAttendance.csv (payments with no check-in), which the attendance
-//     import turned into Admin case notes; the notes stay
+//   - the old system's account entries from ClientAttendance.csv (charges, payments and corrections that weren't
+//     check-ins, lib/oldLedger.js isAccountEntry), which the attendance import turned into Admin case notes; the notes stay
 // Balances are not changed: account balances came from the old system already, and each row's balance after is the old
 // system's balance after that entry (lib/oldLedger.js).
 const { pool } = require('../db');
 const { readCsv, text, num, date, timestamp, insertRows, ensureNotImported, logImport, runImport } = require('./csv');
-const { checkInRows, accountRows } = require('../lib/oldLedger');
+const { checkInRows, accountRows, isAccountEntry } = require('../lib/oldLedger');
 
 const args = process.argv.slice(2);
 const COMMIT = args.includes('--commit');
@@ -52,13 +52,12 @@ runImport(pool, COMMIT, async (db) => {
 
     // Account-only entries, picked out by the same rules importAttendance.js used to turn them into notes
     const clientIds = new Set((await db.query('SELECT ClientId FROM Clients')).rows.map(r => r.clientid));
+    const oldGroupNames = new Map(readCsv(FOLDER, 'GroupData.csv').rows.map(g => [num(g.GroupId), text(g.GroupName)]));
     for (const r of readCsv(FOLDER, 'ClientAttendance.csv', { freeText: 'Comments' }).rows) {
         const comment = text(r.Comments);
-        if (comment && /^call[\s-]*in\b/i.test(comment)) continue;
+        const oldGroup = num(r.GroupId) || 0;
+        if (!isAccountEntry({ comment, oldGroup, oldGroupName: oldGroupNames.get(oldGroup) })) continue;
         const fee = num(r.GroupFee) || 0, paid = num(r.Paid) || 0;
-        const voucher = (num(r.Voucher) || 0) > 0;
-        const accountOnly = comment && /^account\b/i.test(comment) && fee === 0 && !voucher;
-        if ((num(r.GroupId) || 0) !== 0 && !accountOnly) continue;
         if (fee === 0 && paid === 0) continue;
         const client = num(r.ClientId);
         if (!clientIds.has(client)) { stats.skippedNoClient++; continue; }

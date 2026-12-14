@@ -4,15 +4,17 @@
 //
 // The old table mixed several kinds of entries, which go to different places here:
 //   - "CALL IN: ..." entries (mostly under old group 0) -> Call-In case notes, like the Call-In Log writes
-//   - other group 0 entries and payment-only "ACCOUNT: ..." entries -> Admin case notes, with any amount in the text
+//   - account entries (no group, an old "Account" group, or text starting "ACCOUNT", whatever the fee) -> Admin case
+//     notes, with any amounts in the text (lib/oldLedger.js isAccountEntry)
 //   - everything else -> Attendance history, with the amount paid and the balance after the visit
-// No FinancialTransactions are created: the client import already set each account balance from the old system, so
-// replaying old payments would count them twice.
+// No FinancialTransactions are created here: import/importLedger.js, run next, puts the money (check-ins' and account
+// entries') on the Financial Ledger.
 // BIP clients also get a "BIP Intake" assessment dated their program start, since group check-in requires an intake on
 // record and the old system didn't record one in a form this app can read.
 const { pool } = require('../db');
 const { readCsv, text, num, date, timestamp, insertRows, ensureNotImported, logImport, runImport } = require('./csv');
 const { GROUP_MAP } = require('./oldGroups');
+const { isCallIn, isAccountEntry, accountNoteText } = require('../lib/oldLedger');
 
 const args = process.argv.slice(2);
 const COMMIT = args.includes('--commit');
@@ -44,17 +46,16 @@ runImport(pool, COMMIT, async (db) => {
         const voucher = (num(r.Voucher) || 0) > 0;
 
         // Call-ins, under any group
-        if (comment && /^call[\s-]*in\b/i.test(comment)) {
+        if (isCallIn(comment)) {
             notes.push([client, when, `[Call-In Log]: ${comment.replace(/^call[\s-]*in\s*:?\s*/i, '')}`, 'Call-In']);
             stats.callInNotes++;
             continue;
         }
-        // Group 0 entries and payment-only account entries aren't attendance
-        const accountOnly = comment && /^account\b/i.test(comment) && fee === 0 && !voucher;
-        if (oldGroup === 0 || accountOnly) {
-            const amounts = [paid ? `${money(paid)} paid` : '', poly ? `${money(poly)} poly` : ''].filter(Boolean).join(', ');
-            if (!comment && !amounts) { stats.skippedEmpty++; continue; }
-            notes.push([client, when, `[Old system account entry]${amounts ? ` ${amounts}.` : ''} ${comment || ''}`.trim(), 'Admin']);
+        // Account entries (charges, payments, corrections), whatever their fee, aren't attendance
+        if (isAccountEntry({ comment, oldGroup, oldGroupName: oldGroupNames.get(oldGroup) })) {
+            const note = accountNoteText({ fee, paid, poly, comment });
+            if (!note) { stats.skippedEmpty++; continue; }
+            notes.push([client, when, note, 'Admin']);
             stats.accountNotes++;
             continue;
         }

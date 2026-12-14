@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkInRows, accountRows } = require('../lib/oldLedger');
+const { checkInRows, accountRows, isAccountEntry, accountNoteText } = require('../lib/oldLedger');
 
 const day = '2025-03-04';
 
@@ -45,4 +45,27 @@ test('old account-only entries: a charge, then the payment, ending at the old ba
     assert.deepEqual(accountRows({ fee: 0, paid: -10, finalOwed: 10, comment: null }).map(r => [r.type, r.amount, r.comments]), [
         ['Refund', 10, 'Old system account entry. ($10.00 paid back)'],
     ]);
+});
+
+test('old account entries are not check-ins, whatever their fee', () => {
+    // An "ACCOUNT:" entry under a real group, with a charge (a workbook)
+    assert.equal(isAccountEntry({ comment: 'ACCOUNT: Charged for workbook.', oldGroup: 17, oldGroupName: 'Tulsa SO 2' }), true);
+    assert.equal(isAccountEntry({ comment: 'Account adj', oldGroup: 17, oldGroupName: 'Tulsa SO 2' }), true);
+    // Anything entered in an old Account group, or with no group
+    assert.equal(isAccountEntry({ comment: 'BOOK:', oldGroup: 19, oldGroupName: 'Account' }), true);
+    assert.equal(isAccountEntry({ comment: null, oldGroup: 134, oldGroupName: 'Account - CP' }), true);
+    assert.equal(isAccountEntry({ comment: 'Corrected attendance', oldGroup: 133, oldGroupName: 'Accounts - AR' }), true);
+    assert.equal(isAccountEntry({ comment: 'Paid cash', oldGroup: 0 }), true);
+    // Check-ins and call-ins are not
+    assert.equal(isAccountEntry({ comment: 'Good participation', oldGroup: 17, oldGroupName: 'Tulsa SO 2' }), false);
+    assert.equal(isAccountEntry({ comment: 'Accountability discussion', oldGroup: 17, oldGroupName: 'Tulsa SO 2' }), false);
+    assert.equal(isAccountEntry({ comment: 'CALL IN: sick', oldGroup: 19, oldGroupName: 'Account' }), false);
+});
+
+test('an account entry note lists its amounts, then its text', () => {
+    assert.equal(accountNoteText({ fee: 40, paid: 0, comment: 'ACCOUNT: Charged for workbook.' }),
+        '[Old system account entry] $40.00 charged. ACCOUNT: Charged for workbook.');
+    assert.equal(accountNoteText({ fee: -35, paid: 20, poly: 235, comment: null }),
+        '[Old system account entry] $35.00 taken off, $20.00 paid, $235.00 poly.');
+    assert.equal(accountNoteText({ fee: 0, paid: 0, comment: null }), null);
 });

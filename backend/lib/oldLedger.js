@@ -65,4 +65,30 @@ const accountRows = ({ fee, paid, finalOwed, comment }) => {
     return withBalances(rows, finalOwed);
 };
 
-module.exports = { checkInRows, accountRows, OLD_CREDIT_FEE_TYPE, OLD_ACCOUNT_FEE_TYPE, FROM_OLD };
+// Which old ClientAttendance entries are check-ins. The old table also held call-ins and account entries (charges,
+// payments, workbook fees, corrections), which aren't attendance here. The attendance import, the ledger import and
+// import/fixAccountAttendance.js all decide with these.
+const isCallIn = (comment) => !!comment && /^call[\s-]*in\b/i.test(comment);
+// Old groups named "Account", "Accounts - AR", "Account - CP" ... were where staff entered account changes
+const isAccountGroupName = (name) => !!name && /^accounts?\b/i.test(name.trim());
+/**
+ * True for an old entry that belongs on the Financial Ledger (and in a case note), not in attendance: one with no group
+ * (old group 0), one in an old Account group, or one whose comment starts "ACCOUNT", whatever its fee.
+ * @param {{ comment?: string|null, oldGroup: number, oldGroupName?: string|null }} p
+ */
+const isAccountEntry = ({ comment, oldGroup, oldGroupName }) =>
+    !isCallIn(comment) && (!oldGroup || isAccountGroupName(oldGroupName) || (!!comment && /^account\b/i.test(comment)));
+
+/** The case note an old account entry becomes: its amounts, then its text. Null when there is nothing to say. */
+const accountNoteText = ({ fee = 0, paid = 0, poly = 0, comment }) => {
+    const amounts = [fee ? `${money(fee)} ${fee > 0 ? 'charged' : 'taken off'}` : '',
+        paid ? `${money(paid)} ${paid > 0 ? 'paid' : 'paid back'}` : '', poly ? `${money(poly)} poly` : '']
+        .filter(Boolean).join(', ');
+    if (!comment && !amounts) return null;
+    return `[Old system account entry]${amounts ? ` ${amounts}.` : ''} ${comment || ''}`.trim();
+};
+
+module.exports = {
+    checkInRows, accountRows, isCallIn, isAccountGroupName, isAccountEntry, accountNoteText,
+    OLD_CREDIT_FEE_TYPE, OLD_ACCOUNT_FEE_TYPE, FROM_OLD,
+};
