@@ -10,6 +10,8 @@ import { CLOSED_RANGES, closedGroupCounselors, closedRangeDates, filterClosedGro
 import type { ClosedRange } from './utils/closedGroups';
 import { isTabLockedByPrivacy, readPrivacyOn, writePrivacyOn } from './utils/privacy';
 import { isMoreTab } from './utils/moreTabs';
+import { canArrangeTabs, orderTabs } from './utils/navLayout';
+import { useNavLayout } from './hooks/useNavLayout';
 import {
   loginUser, logoutUser, setSessionEndedHandler, setSessionStartedHandler, setDeviceBlockedHandler, getDeviceStatus,
   getCurrentUser, hasSavedSession, getClient, getClients, getGroups, getProgramFees,
@@ -41,6 +43,7 @@ import GroupsTab from './components/groups/GroupsTab';
 import AdminTab from './components/admin/AdminTab';
 import DevTab from './components/dev/DevTab';
 import SettingsTab from './components/settings/SettingsTab';
+import TabArranger from './components/settings/TabArranger';
 import MyDay from './components/home/MyDay';
 import OfficeToday from './components/home/OfficeToday';
 import BipAbsenceAlerts from './components/home/BipAbsenceAlerts';
@@ -117,6 +120,8 @@ export default function App() {
   };
   const [passwordInput, setPasswordInput] = useState('');
   const [activeTab, setActiveTab] = useState('home');
+  // Business Administrators and DEV accounts arrange their own main tabs in Settings
+  const { layout: navLayout, setLayout: setNavLayout } = useNavLayout(user);
   // Privacy view: the shield at the top left. Remembered on this computer; locks Reports, Admin and DEV while on
   const [privacyOn, setPrivacyOn] = useState(readPrivacyOn);
   useEffect(() => { writePrivacyOn(privacyOn); }, [privacyOn]);
@@ -938,8 +943,8 @@ export default function App() {
     return false;
   };
 
-  // Every section, in tab bar order; Home is open to all roles
-  const navItems: NavItem[] = [
+  // Every section, in tab bar order (the standard one, or the account's own from Settings); Home is open to all roles
+  const navItems: NavItem[] = orderTabs<NavItem>([
     { tab: 'home', icon: Home, label: 'Home' },
     { tab: 'clients', icon: Users, label: 'Client Roster', shortLabel: 'Clients' },
     { tab: 'attendance', icon: ClipboardCheck, label: 'Attendance & Sign-In', shortLabel: 'Attendance' },
@@ -955,7 +960,9 @@ export default function App() {
     { tab: 'admin', icon: Settings, label: 'Admin' },
     { tab: 'dev', icon: Code2, label: 'DEV' },
   ].filter(item => item.tab === 'home' || isAllowed(item.tab))
-    .map(item => ({ ...item, locked: isTabLockedByPrivacy(item.tab, privacyOn), more: isMoreTab(role, item.tab) }));
+    .map(item => ({ ...item, locked: isTabLockedByPrivacy(item.tab, privacyOn), more: isMoreTab(role, item.tab) })), navLayout);
+  // Without the tabs this account took off its bar; Home's Sections list still has those
+  const barItems = navItems.filter(item => !navLayout.hidden.includes(item.tab));
 
   const getExaminerDisplayName = (email: string) =>
     employees.find(e => e.employeeemail === email)?.displayname || email;
@@ -1081,7 +1088,7 @@ export default function App() {
       </header>
 
       {/* Main Navigation */}
-      <MainNav items={navItems} activeTab={activeTab} onSelect={openTab} user={user} onLogout={handleLogout} />
+      <MainNav items={barItems} activeTab={activeTab} onSelect={openTab} user={user} onLogout={handleLogout} />
 
       {/* Main Content Area */}
       {/* Bottom padding keeps the end of each page clear of the tab bar when it sits at the bottom */}
@@ -1203,7 +1210,7 @@ export default function App() {
               />
             )}
 
-            {/* Shortcuts to every section this account can open, as in the tab bar; locked ones show a lock in privacy view */}
+            {/* Shortcuts to every section this account can open, including tabs taken off its bar; locked ones show a lock in privacy view */}
             <div>
               <h3 className="text-xs uppercase tracking-wide text-slate-400 font-semibold mb-3">Sections</h3>
               <div className="flex flex-wrap gap-2">
@@ -2157,7 +2164,11 @@ export default function App() {
         {/* ADMIN TAB */}
         {activeTab === 'forms' && isAllowed('forms') && <FormsTab role={role} onSuccess={setSuccessMsg} />}
 
-        {activeTab === 'settings' && <SettingsTab />}
+        {activeTab === 'settings' && (
+          <SettingsTab>
+            {canArrangeTabs(role) && <TabArranger items={navItems} layout={navLayout} onChange={setNavLayout} />}
+          </SettingsTab>
+        )}
 
         {activeTab === 'dev' && isAllowed('dev') && <DevTab />}
 

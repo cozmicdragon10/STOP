@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CloudMoon, Moon, Sun, SunDim } from 'lucide-react';
 import { CLIENT_SIDE_OPTIONS, COLOR_VISION_OPTIONS, DEFAULT_CUSTOM_COLORS, FONT_SIZE_OPTIONS, FONT_TYPE_OPTIONS, TABS_POSITION_OPTIONS, THEME_OPTIONS, useTheme, type ClientSide, type ColorVision, type FontSize, type FontType, type StatusColor, type TabsPosition, type Theme } from '../../hooks/useTheme';
 
@@ -40,8 +41,9 @@ const STATUS_CHIPS: { key: StatusColor; label: string; className: string }[] = [
   { key: 'info', label: 'Information', className: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
 ];
 
-// The Settings tab, open to every role: each person's own appearance and layout, remembered on their computer
-export default function SettingsTab() {
+// The Settings tab, open to every role: each person's own appearance and layout, remembered on their computer.
+// children: more cards for the account's role (My Tabs)
+export default function SettingsTab({ children }: { children?: ReactNode }) {
   const { theme, setTheme, windowTheme, setWindowTheme, bannerTheme, setBannerTheme, colorVision, setColorVision, customColors, setCustomColors, fontSize, setFontSize, fontType, setFontType, tabsPosition, setTabsPosition, clientSide, setClientSide, clientTabsPosition, setClientTabsPosition } = useTheme();
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -157,6 +159,8 @@ export default function SettingsTab() {
         </div>
         <p className="text-xs text-slate-400">Left and right only show on wide screens; on smaller ones the client view fills the screen. Remembered on this device, like the theme.</p>
       </div>
+
+      {children}
     </div>
   );
 }

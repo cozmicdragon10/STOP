@@ -274,7 +274,8 @@ The backend provides REST API endpoints for:
     limited Client Roster: a client's personal, contact and program information, polygraph history, and documents
     (view and upload). No balances, fees, notes, payments or edits; enforced in `backend/lib/polygrapherAccess.js`.
   - Everyone has a **Settings** tab for their own colors, fonts and layout, and anyone but a Polygrapher can activate
-    a discharged client.
+    a discharged client. Business Administrators and DEV accounts can also reorder their own main tabs there and
+    remove ones they don't use (**My Tabs**, saved per account in the browser; Home's Sections still lists every tab).
 - **Login attempts:** 5 failed attempts for an email locks that email for 15 minutes.
 - **CORS:** only the addresses in `CORS_ORIGINS` can call the API from a browser.
 

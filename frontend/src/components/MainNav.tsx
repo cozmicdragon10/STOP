@@ -5,7 +5,7 @@ import type { NavItem } from './BarTabs';
 import ScrollLock from './ScrollLock';
 
 interface Props {
-  // Every section the user can open, in order
+  // The sections to show, in order: every one the user can open, less any they removed in Settings
   items: NavItem[];
   activeTab: string;
   onSelect: (tab: string) => void;
